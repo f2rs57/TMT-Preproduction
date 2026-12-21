@@ -56,4 +56,4 @@ self.addEventListener('message',e=>{
  })());
 });
 
-// Refresh cached profile styles within the current release.
+// Refresh cached pairing results and icons within the current release.
