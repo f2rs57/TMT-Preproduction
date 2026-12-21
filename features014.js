@@ -77,7 +77,7 @@ const previewFields=el('div',null,'grid r36-preview-fields'),previewMessage=el('
 previewMessage.setAttribute('role','status');
 const previewLaunch=btn('Tester le profil',launchProfilePreview,'primary');previewLaunch.id='previewLaunch';
 previewFields.append(label('Tournoi',previewTournament),label('Équipe',previewTeam),label('Joueur',previewPlayer),label('Rôle simulé',previewRole),previewLaunch);
-previewPanel.append(txt('h3','Tester un profil'),txt('p','Copie locale de test · aucune modification du tournoi source','muted'),previewFields,previewMessage);
+previewPanel.append(txt('h3','Tester un profil de tournoi'),txt('p','Copie locale de test · aucune modification du tournoi source','muted'),previewFields,previewMessage);
 dh.before(previewPanel);const demoHeading=txt('h3','Générer un lien de démonstration');demoHeading.id='demoGenerationTitle';dh.before(demoHeading);dh.setAttribute('aria-labelledby',demoHeading.id);
 function previewRoleState(reset=false){
  const p=roster(previewTeam.value).find(x=>x.id===previewPlayer.value);
@@ -122,10 +122,9 @@ function launchProfilePreview(){
   estimates:data.estimates.filter(x=>matchIds.has(x.matchup_id)).map(x=>pick(x,['matchup_id','own_team_id','opponent_team_id','player_id','opponent_player_id','estimate','source','explosive','updated_at'])),
   teamScenarios:[],teamScenariosAvailable:true
  }};
- // about:blank inherits this origin. Its sessionStorage is separate from the
- // administrator tab; sever the opener before navigation. Never use localStorage.
- const child=window.open('about:blank','_blank');if(!child){previewMessage.textContent=T('Autorise les fenêtres contextuelles pour ouvrir le test.');return;}
- try{child.sessionStorage.setItem(adminPreviewSeedKey(id),JSON.stringify(snapshot));const u=new URL(location.href);u.searchParams.delete('admin');u.hash=new URLSearchParams({'admin-preview':id}).toString();child.opener=null;child.location.replace(u.href);previewMessage.textContent='';}catch(e){child.close();previewMessage.textContent=T('Aperçu indisponible : relance le test depuis l’administration.');}
+ const child=dv2PreviewWindow();
+ try{dv2NavigatePreview(child,id,snapshot);previewMessage.textContent='';}
+ catch{try{child?.close();}catch{}previewMessage.textContent=T('Aperçu indisponible : relance le test depuis l’administration.');}
 }
 let templateLoaded=false,templateLoading=false,sourceSig='',ownerId='',mutation=false,editing=null,rosterTeam='';
 function fill(s,rows,keep=true){const prev=keep?s.value:'';s.replaceChildren(new Option(T('— Choisir —'),''),...rows.map(r=>new Option(r.name,r.id)));if(rows.some(r=>r.id===prev))s.value=prev;else s.value='';}
@@ -181,7 +180,11 @@ function dv2PreviewWindow(){
 }
 function dv2OpenSeed(child,model,side,index,role,account){
  if(!data?.admin||session?.user?.id!==account||!prodHost())throw Error(T('Aperçu indisponible : relance le test depuis l’administration.'));
- const id=uid(),seed=dv2BuildPreview(model,side,index,role,id),key=adminPreviewSeedKey(id);
+ const id=uid(),seed=dv2BuildPreview(model,side,index,role,id);
+ dv2NavigatePreview(child,id,seed);
+}
+function dv2NavigatePreview(child,id,seed){
+ const key=adminPreviewSeedKey(id);
  const u=new URL(location.href);u.search='';u.hash=new URLSearchParams({'admin-preview':id}).toString();
  if(child&&!child.closed){
   try{child.sessionStorage.setItem(key,JSON.stringify(seed));child.opener=null;child.location.replace(u.href);return;}
@@ -190,6 +193,7 @@ function dv2OpenSeed(child,model,side,index,role,account){
  sessionStorage.setItem(key,JSON.stringify({...seed,sameTab:true}));
  location.assign(u.href);
 }
+
 async function dv2OpenDefault(r){
  if(mutation||editing||!data?.admin||!prodHost())return;
  const account=session?.user?.id,child=dv2PreviewWindow();
@@ -222,7 +226,7 @@ function dv2Actions(r,state){
    if(conflict)await loadTemplates(true);}finally{setMutation(false);}
  };
  wrap.append(toggle);if(!state.managed)wrap.append(el('small',dv2(state.is_public?10:11),'muted'));if(r.inactive_sessions>0)wrap.append(el('small',String(r.inactive_sessions),'muted'));
- const test=btn('Tester un profil',()=>dv2ChooseProfile(r,test)),open=btn('Ouvrir',()=>dv2OpenDefault(r)),copy=btn('Copier le lien',()=>{if(!mutation&&!editing&&!templateLoading&&data?.admin&&state.managed&&state.is_public&&dv2token(state.share_token))void action(()=>copyDemoLink(dv2Link(state.share_token)));});
+ const test=btn('Choisir un profil',()=>dv2ChooseProfile(r,test)),open=btn('Ouvrir',()=>dv2OpenDefault(r)),copy=btn('Copier le lien',()=>{if(!mutation&&!editing&&!templateLoading&&data?.admin&&state.managed&&state.is_public&&dv2token(state.share_token))void action(()=>copyDemoLink(dv2Link(state.share_token)));});
  if(!state.managed||!state.is_public||!dv2token(state.share_token)){copy.disabled=true;copy.dataset.demoLocked='1';copy.title=dv2(6);}
  actions.append(wrap,test,open,copy);return actions;
 }
