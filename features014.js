@@ -175,15 +175,25 @@ function dv2BuildPreview(model,side,index,role,id,makeId=uid){
  teammates.forEach((p,i)=>opponents.forEach((q,j)=>{if(p.id===chosen.id||i===1&&j===0||i===2&&j===1)return;estimates.push({matchup_id:mid,own_team_id:team,opponent_team_id:opponent,player_id:p.id,opponent_player_id:q.id,estimate:values[(i*3+j)%values.length],source:'player',explosive:false,updated_at:'2026-01-01T00:00:00Z'});}));
  return {schema:1,context:{t:tid,team,r:'1',away:opponent},data:{admin:false,tournaments:[{id:tid,name:model.name,round_count:model.round_count,demo_number:null}],teams:[{id:own,tournament_id:tid,name:model.own_name,pairing_enabled:team===own&&role==='captain'},{id:away,tournament_id:tid,name:model.away_name,pairing_enabled:team===away&&role==='captain'}],players:ps.map(({index,...p})=>p),members,captains:cap?[{team_id:team,player_id:cap.id}]:[],rounds:model.rounds.map(r=>({...r,tournament_id:tid})),matches:[{id:mid,tournament_id:tid,round_number:1,own_team_id:team,opponent_team_id:opponent}],estimates,teamScenarios:[],teamScenariosAvailable:true}};
 }
+function dv2PreviewWindow(){
+ if(matchMedia('(pointer:coarse)').matches)return null;
+ try{return window.open('about:blank','_blank');}catch{return null;}
+}
 function dv2OpenSeed(child,model,side,index,role,account){
- if(!child||child.closed||!data?.admin||session?.user?.id!==account||!prodHost())throw Error(T('Aperçu indisponible : relance le test depuis l’administration.'));
- const id=uid(),seed=dv2BuildPreview(model,side,index,role,id);child.sessionStorage.setItem(adminPreviewSeedKey(id),JSON.stringify(seed));
- const u=new URL(location.href);u.search='';u.hash=new URLSearchParams({'admin-preview':id}).toString();child.opener=null;child.location.replace(u.href);
+ if(!data?.admin||session?.user?.id!==account||!prodHost())throw Error(T('Aperçu indisponible : relance le test depuis l’administration.'));
+ const id=uid(),seed=dv2BuildPreview(model,side,index,role,id),key=adminPreviewSeedKey(id);
+ const u=new URL(location.href);u.search='';u.hash=new URLSearchParams({'admin-preview':id}).toString();
+ if(child&&!child.closed){
+  try{child.sessionStorage.setItem(key,JSON.stringify(seed));child.opener=null;child.location.replace(u.href);return;}
+  catch{try{child.close();}catch{}}
+ }
+ sessionStorage.setItem(key,JSON.stringify({...seed,sameTab:true}));
+ location.assign(u.href);
 }
 async function dv2OpenDefault(r){
  if(mutation||editing||!data?.admin||!prodHost())return;
- const account=session?.user?.id,child=window.open('about:blank','_blank');if(!child){demoMsg.textContent=T('Autorise les fenêtres contextuelles pour ouvrir le test.');return;}
- try{const model=dv2Snapshot(await rpc('tmt_demo_admin_snapshot_v2',{p_model:r.token}));const p=model.players.find(p=>p.side==='own'&&p.source_id&&p.source_id===model.captain_source_id)||model.players.find(p=>p.side==='own');dv2OpenSeed(child,model,'own',p.index,'captain',account);}catch(e){try{child.close();}catch{}demoMsg.textContent=T(e.message);}
+ const account=session?.user?.id,child=dv2PreviewWindow();
+ try{const model=dv2Snapshot(await rpc('tmt_demo_admin_snapshot_v2',{p_model:r.token}));const p=model.players.find(p=>p.side==='own'&&p.source_id&&p.source_id===model.captain_source_id)||model.players.find(p=>p.side==='own');dv2OpenSeed(child,model,'own',p.index,'captain',account);}catch(e){try{child?.close();}catch{}demoMsg.textContent=T(e.message);}
 }
 async function dv2ChooseProfile(r,trigger){
  if(mutation||editing||!data?.admin||!prodHost())return;
@@ -196,7 +206,7 @@ async function dv2ChooseProfile(r,trigger){
   const fields=el('div',null,'grid r36-preview-fields'),message=el('p',null,'muted');message.setAttribute('role','status');
   const fillPlayers=()=>{const ps=model.players.filter(p=>p.side===side.value);player.replaceChildren(...ps.map(p=>new Option(p.nickname||p.name,p.index)));const cap=side.value==='own'?ps.find(p=>p.source_id&&p.source_id===model.captain_source_id):null;if(cap)player.value=cap.index;role.value='captain';};
   side.onchange=fillPlayers;fillPlayers();
-  const launch=btn('Tester le profil',()=>{if(session?.user?.id!==account||!data?.admin){dialog.close();return;}const child=window.open('about:blank','_blank');if(!child){message.textContent=T('Autorise les fenêtres contextuelles pour ouvrir le test.');return;}try{dv2OpenSeed(child,model,side.value,player.value,role.value,account);dialog.close();}catch(e){try{child.close();}catch{}message.textContent=T(e.message);}},'primary');
+  const launch=btn('Tester le profil',()=>{if(session?.user?.id!==account||!data?.admin){dialog.close();return;}const child=dv2PreviewWindow();try{dv2OpenSeed(child,model,side.value,player.value,role.value,account);dialog.close();}catch(e){try{child?.close();}catch{}message.textContent=T(e.message);}},'primary');
   fields.append(label('Équipe',side),label('Joueur',player),label('Rôle simulé',role),launch);dialog.append(head,el('p',dv2(9),'muted'),fields,message);
   dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});document.body.append(dialog);dialog.showModal();
  }catch(e){demoMsg.textContent=T(e.message);}
