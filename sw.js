@@ -55,3 +55,5 @@ self.addEventListener('message',e=>{
   port.postMessage({ok:true});await self.skipWaiting();
  })());
 });
+
+// Refresh cached profile styles within the current release.
