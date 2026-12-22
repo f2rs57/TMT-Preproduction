@@ -207,12 +207,26 @@ function pvStrategy(){
  return shell;
 }
 function pvPairing(){
- if(!navigator.onLine)return pvOfflineNotice('pairing');
- const frame=pv('iframe','a35-real-pairing');
- frame.title=ht('pairing')+' · '+ht('htmlPreview');
- frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('referrerpolicy','no-referrer');frame.setAttribute('loading','lazy');frame.setAttribute('tabindex','-1');frame.setAttribute('aria-hidden','true');
- stagePreviewFrame(frame,'./pairing-preview.html?v='+encodeURIComponent(document.querySelector('meta[name="tmt-release"]')?.content||'')+'&lang='+encodeURIComponent(TMTI18n.lang),true);
- return frame;
+ const board=pv('div','tmt-static-pairing');
+ const card=(player,suggested=false)=>{
+  const item=pv('div','tmt-static-pairing-card'+(suggested?' suggested':''));
+  item.append(pv('strong','',player.nickname||player.name),iconFor(player),pv('small','',factionLabel(player.faction)));
+  return item;
+ };
+ const pool=(players,side)=>{
+  const row=pv('div','tmt-static-pairing-pool '+side);
+  for(const player of players)row.append(card(player));
+  return row;
+ };
+ const lane=(defender,attackers,side)=>{
+  const row=pv('div','tmt-static-pairing-lane '+side),defence=pv('div','tmt-static-pairing-role'),attack=pv('div','tmt-static-pairing-role');
+  defence.append(pv('strong','',TMTI18n.t('Défenseur')),card(defender));
+  attack.append(pv('strong','',TMTI18n.t('Attaquants')),card(attackers[0],side==='own'),card(attackers[1]));
+  row.append(defence,pv('span','',TMTI18n.t('contre')),attack);
+  return row;
+ };
+ board.append(pool(previewAway.slice(3),'away'),lane(previewOwn[0],previewAway.slice(1,3),'away'),lane(previewAway[0],previewOwn.slice(1,3),'own'),pool(previewOwn.slice(3),'own'));
+ return board;
 }
 let previewDialog=null,previewZoomStage=null,previewHeading=null,previewFocus=null;
 function fitPreview(stage){
@@ -244,10 +258,10 @@ function refitPreviews(){if(previewFitFrame)return;previewFitFrame=requestAnimat
 window.addEventListener('resize',refitPreviews);
 if(geckoPreviewLayout){window.addEventListener('load',refitPreviews,{once:true});document.fonts?.ready.then(refitPreviews);window.visualViewport?.addEventListener('resize',refitPreviews);}
 function refreshPreviewConnectivity(){
- for(const canvas of document.querySelectorAll('.a34-canvas.a35-pairing-canvas,.a34-canvas.a41-strategy-canvas')){
+ for(const canvas of document.querySelectorAll('.a34-canvas.a41-strategy-canvas')){
   const offline=!!canvas.querySelector('.a34-offline-preview');
   if(offline===!navigator.onLine)continue;
-  canvas.replaceChildren(canvas.classList.contains('a35-pairing-canvas')?pvPairing():pvStrategy());
+  canvas.replaceChildren(pvStrategy());
  }
 }
 window.addEventListener('online',refreshPreviewConnectivity);
