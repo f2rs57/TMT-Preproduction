@@ -1742,7 +1742,9 @@ function renderDemoProfile(w){
  const grid=$('profileGrid');grid.replaceChildren();
  for(const p of roster(w.team_id)){
   const item=el('div',null,'profile');
-  const pick=button('',()=>{
+  const pick=el('button',null,'emblem');
+  pick.type='button';
+  pick.onclick=()=>{
    if(w.player_id)return;
    if(playerDemo){
     const fresh=readDemoClaims();
@@ -1758,7 +1760,7 @@ function renderDemoProfile(w){
    write(cacheKey(),data);
    show();
    selectWorkspaceTab(playerDemo?'estimates':'team');
-  },'emblem');
+  };
   pick.disabled=playerDemo&&(isCaptain(p)||!!claims[p.id]);
   pick.setAttribute('aria-label',TMTI18n.t('Choisir ')+nameForDemoProfile(p));
   pick.append(iconFor(p));
@@ -1796,11 +1798,14 @@ function renderDemoAccessKey(){
   const members=$('members');members.replaceChildren();
   const claims=readDemoClaims();
   for(const player of roster(context.team).filter(p=>claims[p.id])){
-   members.append(button(TMTI18n.t('Révoquer l’accès de')+' '+nameForDemoProfile(player),()=>{
+   const revoke=el('button',TMTI18n.t('Révoquer l’accès de')+' '+nameForDemoProfile(player));
+   revoke.type='button';
+   revoke.onclick=()=>{
     const current=readDemoClaims();delete current[player.id];
     localStorage.setItem(demoClaimsKey(),JSON.stringify(current));
     renderDemoAccessKey();
-   }));
+   };
+   members.append(revoke);
   }
  }
 }
