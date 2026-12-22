@@ -61,3 +61,5 @@ self.addEventListener('message',e=>{
 // Refresh the cached pairing fullscreen controls.
 
 // Refresh cached pairing advice and guide.
+
+// Refresh cached demo access and onboarding.

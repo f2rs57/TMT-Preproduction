@@ -46,6 +46,7 @@ const adminPreviewSeedKey=id=>adminPreviewRoot(id)+'seed';
 const adminPreviewAccount=id=>'local-admin-preview-'+id;
 // R8 explicit public synthetic route, distinct from retired local=1 and authorised hosted sessions.
 const offlineDemoSize=!adminPreviewRequested&&!['local','sandbox','invite','join','view'].some(k=>params.has(k))&&['3','6','8'].includes(params.get('offline-demo'))?Number(params.get('offline-demo')):0;
+const playerDemo=!!offlineDemoSize&&params.get('demo-player')==='1';
 const localDemo=adminPreviewRequested?'admin-preview-'+(adminPreviewId||'invalid'):offlineDemoSize?'offline-v1-'+offlineDemoSize:null;
 const retiredLocalDemo=params.get('local')==='1'&&!params.has('sandbox')&&!params.has('invite')&&!params.has('join');
 const dynamicDemo=!adminPreviewRequested&&/^[0-9a-f]{64}$/.test(params.get('sandbox')||'')?params.get('sandbox'):null;
@@ -83,8 +84,8 @@ const demoMemory=new Map();
 const localDemoSize=offlineDemoSize||6;
 const newLocalDemo=false;
 const localDemoCaptain=newLocalDemo?+params.get('captain'):1;
-const localDemoPrefix=()=>adminPreviewRequested?adminPreviewRoot(adminPreviewId)+'state:':prefix+'offline-demo:v1:'+localDemoSize+':';
-const localDemoStorage=()=>adminPreviewRequested?sessionStorage:localStorage;
+const localDemoPrefix=()=>adminPreviewRequested?adminPreviewRoot(adminPreviewId)+'state:':prefix+'offline-demo:v1:'+localDemoSize+(playerDemo?':player:':':');
+const localDemoStorage=()=>adminPreviewRequested||playerDemo?sessionStorage:localStorage;
 let off01QueueReadFailed=false;
 // OFF02.1: maintain redundant IndexedDB checkpoints without replacing the existing outbox.
 // OFF03.1: hosted demos keep sessionStorage authoritative; separate per-document IDB snapshots.
@@ -1366,8 +1367,8 @@ function renderWorkspace(w){const enabled=inWorkspace(),captain=enabled&&w?.role
  if(enabled){
   $('roundIntro').hidden=false;$('openMatrix').hidden=true;$('openPairing').hidden=true;
   $('entrySection').hidden=workspaceTab!=='estimates';$('matrixSection').hidden=workspaceTab!=='summary';
-  invites.hidden=!teamView||!captain||!!dynamicDemo||!!(localDemo&&!adminPreviewRequested)||!context.team;
-  if(teamView){renderTeamOverview(w);$('captainPlayer').closest('label').hidden=!!w?.player_id;if(captain)renderSharedLinkStatus();}
+  invites.hidden=!teamView||!captain||!context.team;
+  if(teamView){renderTeamOverview(w);$('captainPlayer').closest('label').hidden=!!w?.player_id;if(captain){if(publicDemoAccess())renderDemoAccessKey();else renderSharedLinkStatus();}}
  }else if(matrixMode){$('summaryPanel').hidden=false;}
  for(const [tab,id] of Object.entries(tabNames)){const b=$(id),on=tab===workspaceTab;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;}
  const panels={team:'teamPanel',round:'captainControls',estimates:'entrySection',summary:'summaryPanel',pairing:'pairingDialog'};
@@ -1484,12 +1485,12 @@ function show(){
  const a=teams().filter(t=>t.id!==context.team&&(canManage()||matches().some(m=>m.opponent_team_id===t.id)));context.away=options('opponent',a.map(t=>[t.id,t.name]),context.away);if(!context.away&&matches().length===1){context.away=matches()[0].opponent_team_id;$('opponent').value=context.away}
  const r=round();renderRound();
  $('createMatch').hidden=matrixMode||!canManage();$('createMatch').disabled=(data.admin&&!online)||ctxBlocked||recoveryBlocked||!context.team||!context.away||!r||!!match();$('openMatrix').hidden=matrixMode||!who();$('openMatrix').disabled=!match();
- const w=who(),p=roster(context.team).find(x=>x.id===w?.player_id);if(renderInitialCaptainProfile(w))return;document.body.classList.toggle('player-mode',!!w&&!canManage());document.body.classList.toggle('matrix-mode',matrixMode);document.body.classList.toggle('multiple-opponents',matches().length>1);document.body.classList.toggle('multiple-tournaments',visible.length>1);document.body.classList.toggle('multiple-teams',available.length>1);$('roundIntro').hidden=!(w&&!canManage()||matrixMode);$('roundLabel').hidden=!!localDemo&&!adminPreviewRequested;$('roundLabel').textContent=(tour()?.name||'')+' · '+(teams().find(t=>t.id===context.team)?.name||'');$('roundTitle').textContent=TMTI18n.t("Ronde ")+context.r;$('scenarioBadges').replaceChildren(...[r?.deployment,r?.primary_objective].filter(Boolean).map(v=>el('span',scenarioLabel(v),'tag')));renderRoundStrip(r);$('who').textContent=p?(p.nickname||p.name)+' · '+factionLabel(p.faction):(w?.role==='captain'?TMTI18n.t("Capitaine sans joueur"):data.admin?TMTI18n.t("Administrateur"):TMTI18n.t("Pas de joueur associé"));
+ const w=who(),p=roster(context.team).find(x=>x.id===w?.player_id);if(renderDemoProfile(w)||renderInitialCaptainProfile(w))return;document.body.classList.toggle('player-mode',!!w&&!canManage());document.body.classList.toggle('matrix-mode',matrixMode);document.body.classList.toggle('multiple-opponents',matches().length>1);document.body.classList.toggle('multiple-tournaments',visible.length>1);document.body.classList.toggle('multiple-teams',available.length>1);$('roundIntro').hidden=!(w&&!canManage()||matrixMode);$('roundLabel').hidden=!!localDemo&&!adminPreviewRequested;$('roundLabel').textContent=(tour()?.name||'')+' · '+(teams().find(t=>t.id===context.team)?.name||'');$('roundTitle').textContent=TMTI18n.t("Ronde ")+context.r;$('scenarioBadges').replaceChildren(...[r?.deployment,r?.primary_objective].filter(Boolean).map(v=>el('span',scenarioLabel(v),'tag')));renderRoundStrip(r);$('who').textContent=p?(p.nickname||p.name)+' · '+factionLabel(p.faction):(w?.role==='captain'?TMTI18n.t("Capitaine sans joueur"):data.admin?TMTI18n.t("Administrateur"):TMTI18n.t("Pas de joueur associé"));
  $('invites').hidden=matrixMode||!canManage()||!context.team; $('captainInvite').hidden=!data.admin||tour()?.demo_number!=null; $('teamInvite').hidden=w?.role!=='captain';const sel=$('captainPlayer').value;options('captainPlayer',roster(context.team).map(p=>[p.id,(isCaptain(p)?'★\u2002':'')+(p.nickname||p.name)]),w?.player_id||sel);$('captainPlayer').disabled=!!w?.player_id||!online;$('inviteCaptain').disabled=!online;$('revokeCaptain').disabled=!online;$('inviteTeam').disabled=!online||!$('captainPlayer').value;$('revokeTeam').disabled=!online;if(!data.admin){$('inviteResult').querySelector('small').textContent=TMTI18n.t("À partager en privé uniquement. Les liens restent valables jusqu’à leur révocation ou leur renouvellement. Toute personne possédant le lien commun peut reprendre un profil joueur.");renderMembers();}
  $('entrySection').hidden=matrixMode||(!w&&data.admin);$('matrixSection').hidden=!matrixMode;const m=match(),opps=roster(context.away);$('awayTitle').textContent=teams().find(t=>t.id===context.away)?.name||TMTI18n.t("Équipe adverse");$('entries').replaceChildren();$('progress').textContent='';$('entryTrack').hidden=true;$('entryHelp').textContent=!m?TMTI18n.t("Le capitaine doit enregistrer une rencontre pour cette ronde."):!p?TMTI18n.t("Un accès lié à un joueur est nécessaire pour saisir des estimations."):TMTI18n.t("Mes estimations · ")+(p.nickname||p.name)+TMTI18n.t(" — sélectionne un adversaire.");
  if(m&&p&&!matrixMode){const n=opps.filter(q=>labels.includes(value(m.id,p.id,q.id))).length;$('progress').textContent=n+'/'+opps.length+TMTI18n.t(" estimations");$('entryTrack').hidden=false;$('entryBar').style.width=(opps.length?n/opps.length*100:0)+'%';for(const q of opps)$('entries').append(estimateRow(m,p,q));}renderSupplement(m,p,opps,w);
  if(matrixMode||inWorkspace()){const tbl=$('matrix');tbl.replaceChildren();$('matrixContext').textContent=TMTI18n.t("Ronde ")+context.r+' · '+(teams().find(t=>t.id===context.team)?.name||'—')+' / '+(teams().find(t=>t.id===context.away)?.name||'—');if(m&&w){const head=tbl.createTHead(),h=head.insertRow();h.append(el('th',''));for(const q of opps){const th=el('th');th.scope='col';th.append(person(q));h.append(th)}const body=tbl.createTBody();for(const p of roster(context.team)){const tr=el('tr'),th=el('th');th.scope='row';th.append(person(p));tr.append(th);for(const q of opps){const v=value(m.id,p.id,q.id),td=el('td',v||'…',v?(color(v)||'legacy'):'empty');markCaptainEstimate(td,m.id,p.id,q.id);markSummaryPairing(td,m,p.id,q.id);wireMissingEstimate(td,m,p,q);tr.append(td)}body.append(tr)}}else tbl.append(el('caption',w?TMTI18n.t("Aucune rencontre enregistrée pour cette ronde."):TMTI18n.t("Une invitation de cette équipe est nécessaire pour consulter ses estimations.")))}
- renderWorkspace(w);updateMatrixLayout();renderAdmin();$('demoGuideSetup').hidden=true;if(dynamicDemo||(localDemo&&!adminPreviewRequested)){$('invites').hidden=true;$('teamInvite').hidden=true;$('openMatrix').hidden=true;$('inviteResult').hidden=true;$('logout').textContent=TMTI18n.t('Quitter la démo');}if(localDemo){$('captainInvite').hidden=true;$('inviteResult').hidden=true;$('copyLocalDemo').hidden=true;$('refresh').hidden=true;for(const b of $('members').querySelectorAll('button'))b.hidden=true;if(adminPreviewRequested){$('demoLinksNotice').textContent=TMTI18n.t('Aperçu local');$('demoLinksNotice').title=TMTI18n.t('Aperçu local : lien fictif, aucune modification des accès réels.');$('demoLinksNotice').hidden=w?.role!=='captain';renderPreviewSharedLink();$('logout').textContent=TMTI18n.t('Fermer le test');}else{$('teamInvite').hidden=true;$('demoLinksNotice').hidden=true;$('createMatch').hidden=true;}}saveContext();rememberTournament();status();window.PairingUI?.refresh();}
+ renderWorkspace(w);updateMatrixLayout();renderAdmin();$('demoGuideSetup').hidden=true;if(dynamicDemo||(localDemo&&!adminPreviewRequested)){$('captainInvite').hidden=true;$('openMatrix').hidden=true;$('logout').textContent=TMTI18n.t('Quitter la démo');}if(localDemo){$('captainInvite').hidden=true;$('inviteResult').hidden=true;$('copyLocalDemo').hidden=true;$('refresh').hidden=true;for(const b of $('members').querySelectorAll('button'))b.hidden=true;if(adminPreviewRequested){$('demoLinksNotice').textContent=TMTI18n.t('Aperçu local');$('demoLinksNotice').title=TMTI18n.t('Aperçu local : lien fictif, aucune modification des accès réels.');$('demoLinksNotice').hidden=w?.role!=='captain';renderPreviewSharedLink();$('logout').textContent=TMTI18n.t('Fermer le test');}else{$('createMatch').hidden=true;}}if(publicDemoAccess()&&w?.role==='captain')renderDemoAccessKey();saveContext();rememberTournament();status();window.PairingUI?.refresh();}
 function listIdentity(p,role='',captain=isCaptain(p),fallback='—'){const box=el('div',null,'list-identity');box.append(playerNameNode(p,'strong','',captain,fallback));if(p){const line=el('div',null,'list-faction');line.append(iconFor(p),el('span','|','list-faction-divider'),el('span',factionLabel(p.faction)));box.append(line);}if(role)box.setAttribute('aria-label',(p?.nickname||p?.name||fallback)+' · '+role);return box;}
 function renderMembers(){const box=$('members');box.replaceChildren();$('teamAccessSummary').textContent='';if($('invites').hidden)return;const selected=inviteTeamId();const members=data.members.filter(m=>m.team_id===selected);const assigned=members.filter(m=>m.player_id).length;const num=roster(selected).length;$('teamAccessSummary').textContent=(data.admin?assigned:new Set(members.filter(m=>m.player_id).map(m=>m.player_id)).size)+'/'+num+TMTI18n.t(" profils attribués · ")+data.matches.filter(m=>m.own_team_id===selected).length+TMTI18n.t(" rencontres enregistrées")+(!data.admin&&who()?' · '+data.estimates.filter(e=>e.own_team_id===selected).length+TMTI18n.t(" estimations synchronisées"):'');if(!data.admin&&who()?.role==='captain')return;for(const m of members.filter(m=>!data.admin||m.role==='captain').sort((a,b)=>Number(b.role==='captain')-Number(a.role==='captain')||(roster(selected).find(p=>p.id===a.player_id)?.display_order??999)-(roster(selected).find(p=>p.id===b.player_id)?.display_order??999))){const p=roster(m.team_id).find(p=>p.id===m.player_id);const row=el('div',null,'row');const label=listIdentity(p,roleLabel(m.role),m.role==='captain',m.role==='captain'?TMTI18n.t("Capitaine"):TMTI18n.t("Joueur"));label.classList.add('grow');row.append(label,el('small',roleLabel(m.role),'member-role'));if(!data.admin)row.classList.add('r46-member-row');if(data.admin||m.role==='player'){const b=el('button',TMTI18n.t("Révoquer"));b.disabled=!!localDemo||!online;b.onclick=()=>action(async()=>{if(localDemo)return;if(confirm(m.role==='captain'?TMTI18n.t("Révoquer ce capitaine et désactiver les liens de cette équipe ? Les estimations restent."):TMTI18n.t("Révoquer cette session joueur ? Les estimations restent. Le profil pourra être repris via le lien commun encore actif."))){await rpc('t9a_revoke_member',{p_member:m.id});if(data.admin&&m.role==='captain'){captainLinks.delete(m.team_id);linkStatuses.delete(m.team_id);}await reload();if(adminLinkMode())void refreshAdminLinkStatuses(true);}});row.append(b)}box.append(row)}}
 async function reload({quiet=false}={}){if(demoUnavailable)return;if(localDemo){online=true;show();return;}if(!session||busy||recoveryStarting||!navigator.onLine||(quiet&&($('tournamentManager').open||demoBusy)))return;busy=true;off01Checking=true;refreshOff01();try{if(dynamicDemo){const j=await rpc('tmt_demo_open_v14',{p_token:dynamicDemo});if(!sameDemo(j,recoveryDemo))throw Object.assign(Error(TMTI18n.t('Accès refusé.')),{status:403});clearDemoDenial();}const admin=await rpc('t9a_is_admin');if(admin===true){mfaAdminAccount=session?.user?.id;if(!TMTAdminMfa.isAal2(session?.access_token,mfaAdminAccount))throw reauthAdmin();}const [tournaments,teams,members]=await Promise.all([all('t9a_tournaments',{order:'created_at.desc,id'}),all('t9a_teams',{order:'name,id'}),all('t9a_members',{order:'id'})]);const [players,rounds,matches,estimates]=await Promise.all([all('t9a_players',{order:'id'}),all('t9a_rounds',{order:'tournament_id,round_number'}),all('t9a_matchups',{order:'id'}),all('t9a_estimates',{order:'matchup_id,player_id,opponent_player_id'})]);const captains=await all('rpc/t9a_list_captains',{order:'team_id,player_id'}).catch(e=>{if(e.code==='PGRST202'||e.status===404){console.warn(TMTI18n.t("Migration 07 : identités capitaine non disponibles"));return [];}throw e;});let teamScenarios=[],teamScenariosAvailable=false;if(!admin){try{teamScenarios=await all('t9a_team_round_scenarios',{order:'team_id,round_number'});teamScenariosAvailable=true;}catch(e){if(e.code!=='PGRST205'&&e.code!=='42P01'&&e.status!==404)throw e;}}data={admin,tournaments,teams,members,players,rounds,matches,estimates,captains,teamScenarios,teamScenariosAvailable};online=true;off01Failed=false;write(cacheKey(),data);if(!matrixMode)await syncContextOps();if(!quiet||matrixMode||window.PairingUI?.isOpen()||!document.activeElement?.matches('input,select,textarea'))show();else renderRoundAlert();if(!flushing&&!matrixMode&&Object.keys(queue).length)await flush();}catch(e){online=false;off01Failed=!!e.status||Object.keys(queue).length>0;if(e?.code==='tmt_mfa_required'){loginFeedback(e.message);show();}else if(refreshRejected(e)&&!dynamicDemo&&!localDemo&&!matrixMode&&!inviteToken&&!teamToken){
@@ -1598,6 +1599,7 @@ const demoLinks=new Map(); // raw tokens live in memory only, never persisted se
 function renderDemoBanner(){if(localDemo){const b=$('demoBanner');b.hidden=false;b.classList.add('r29-demo-banner');let label=b.querySelector('.r29-demo-copy');
  if(!label){label=el('span',null,'r29-demo-copy');label.append(el('strong',null,'r29-demo-title'),el('small',null,'r29-demo-note'));b.replaceChildren(label);}
  if(adminPreviewRequested){const w=who(),p=roster(context.team).find(x=>x.id===w?.player_id);label.querySelector('strong').textContent=TMTI18n.t('Aperçu administrateur')+' · '+(p?.nickname||p?.name||'')+' · '+roleLabel(w?.role);label.querySelector('small').textContent=TMTI18n.t('Copie locale de test · aucune modification du tournoi source');return;}
+ if(playerDemo){label.querySelector('strong').textContent=TMTI18n.t('Démo côté joueur');label.querySelector('small').textContent=TMTI18n.t("Ce lien ouvre la démo côté joueur, avec une équipe et des estimations fictives.");return;}
  label.querySelector('strong').textContent=({3:'3 vs 3',6:'Inter-Régions',8:'ETC'}[offlineDemoSize])+' · '+(teams().find(t=>t.id===context.team)?.name||'Team Alpha');
  label.querySelector('small').textContent=['Démonstration uniquement · données fictives','Demo only · fictional data','Nur Demo · fiktive Daten','Solo demo · dati fittizi','Solo demo · datos ficticios','Tylko demo · dane fikcyjne'][Math.max(0,['fr','en','de','it','es','pl'].indexOf(TMTI18n.lang))];return;}const d=session&&data&&!data.admin&&!inviteToken&&!teamToken?tour()?.demo_number:null;const hint=(inviteToken||teamToken)&&/^demo\d{2,}$/.test(params.get('demo')||'')?params.get('demo'):null;const b=$('demoBanner');b.hidden=d==null&&!hint;b.textContent=d!=null?TMTI18n.t("Mode démonstration · ")+(tour()?.name||TMTI18n.t("Démo"))+TMTI18n.t(" — estimations fictives"):hint?TMTI18n.t("Invitation de démonstration · ")+hint:'';}
 function clearDemoResult(){$('demoResult').hidden=true;$('demoResultLabel').textContent='';$('demoLink').value='';demoResultId=null;}
@@ -1711,6 +1713,97 @@ $('validateRound').onclick=()=>action(async()=>{
  }finally{roundValidating=false;show();}
 });
 // R48: status is only confirmed by the current session; raw common links are never persisted.
+const publicDemoAccess=()=>!!((dynamicDemo||localDemo)&&!adminPreviewRequested);
+const demoClaimsKey=()=>prefix+'player-demo-claims:'+offlineDemoSize;
+function readDemoClaims(){
+ try{return JSON.parse(localStorage.getItem(demoClaimsKey())||'{}')??{};}catch{return {};}
+}
+function demoPlayerUrl(captain){
+ const url=new URL(location.pathname,location.origin);
+ url.hash=new URLSearchParams({'offline-demo':String(offlineDemoSize||6),'demo-player':'1','demo-key':uid(),'demo-captain':String(captain?.display_order??0)}).toString();
+ return url.href;
+}
+function renderDemoProfile(w){
+ if(!offlineDemoSize||!w)return false;
+ const claims=readDemoClaims();
+ if(playerDemo&&w.player_id&&claims[w.player_id]!==read('demo-player-owner','')){
+  w.player_id=null;
+  write(cacheKey(),data);
+ }
+ if(w.player_id)return false;
+ $('profileTournament').textContent=tour()?.name||'';
+ $('profileTeam').textContent=teams().find(t=>t.id===w.team_id)?.name||'';
+ $('profileHelp').textContent=TMTI18n.t(playerDemo?"En tournoi, ton capitaine te transmet la clé d’accès commune. Sélectionne ton profil pour l’activer une seule fois et accéder à tes estimations.":"En tournoi, tu arrives ici avec la clé d’accès que l’administrateur t’a remise pour ton équipe. Choisis ton propre profil de capitaine. Tu pourras ensuite transmettre la clé commune à tes coéquipiers. Chacun l’utilise une seule fois pour activer son profil. Tu peux révoquer ou réinitialiser chaque accès séparément.")+' '+TMTI18n.t("Démo · les attributions et révocations sont simulées dans ce navigateur.");
+ $('chooseProfile').hidden=false;
+ $('app').hidden=true;
+ $('join').hidden=true;
+ document.body.classList.remove('team-workspace','captain-workspace','workspace-focused');
+ document.body.removeAttribute('data-workspace-view');
+ const grid=$('profileGrid');grid.replaceChildren();
+ for(const p of roster(w.team_id)){
+  const item=el('div',null,'profile');
+  const pick=button('',()=>{
+   if(w.player_id)return;
+   if(playerDemo){
+    const fresh=readDemoClaims();
+    if(fresh[p.id]){renderDemoProfile(w);return;}
+    const owner=uid();
+    write('demo-player-owner',owner);
+    localStorage.setItem(demoClaimsKey(),JSON.stringify({...fresh,[p.id]:owner}));
+   }else{
+    data.captains=[{team_id:w.team_id,player_id:p.id}];
+    if(read(demoAccessKeySlot(),null)===null)write(demoAccessKeySlot(),demoPlayerUrl(p));
+   }
+   w.player_id=p.id;
+   write(cacheKey(),data);
+   show();
+   selectWorkspaceTab(playerDemo?'estimates':'team');
+  },'emblem');
+  pick.disabled=playerDemo&&(isCaptain(p)||!!claims[p.id]);
+  pick.setAttribute('aria-label',TMTI18n.t('Choisir ')+nameForDemoProfile(p));
+  pick.append(iconFor(p));
+  item.append(pick,playerNameNode(p,'strong','',false),el('small',factionLabel(p.faction)));
+  grid.append(item);
+ }
+ return true;
+}
+function nameForDemoProfile(p){return p.nickname||p.name;}
+
+const demoAccessKeySlot=()=>'sample-team-access:'+context.team;
+function renderDemoAccessKey(){
+ const saved=read(demoAccessKeySlot(),'');
+ const url=typeof saved==='string'&&saved.startsWith('https://example.invalid/')?'':saved;
+ const result=$('inviteResult');
+ let open=$('openDemoPlayerView');
+ if(!open){
+  open=el('a',TMTI18n.t('Ouvrir la vue joueur'));
+  open.id='openDemoPlayerView';open.target='_blank';open.rel='noopener noreferrer';
+  result.append(open);
+ }
+ open.hidden=!url;
+ if(url)open.href=url;else open.removeAttribute('href');
+ $('demoLinksNotice').textContent=TMTI18n.t('Clé d’accès de démonstration');
+ $('demoLinksNotice').hidden=false;
+ $('inviteLink').value=url;
+ $('inviteResult').querySelector('small').textContent=TMTI18n.t('Ce lien ouvre la démo côté joueur, avec une équipe et des estimations fictives.');
+ $('inviteResult').hidden=!url;
+ $('r48LinkStatus').hidden=true;
+ $('inviteTeam').disabled=false;
+ $('inviteTeam').textContent=TMTI18n.t(url?'Renouveler la clé d’accès':'Créer la clé d’accès');
+ $('revokeTeam').disabled=!url;
+ $('revokeTeam').textContent=TMTI18n.t('Désactiver la clé d’accès');
+ if(offlineDemoSize){
+  const members=$('members');members.replaceChildren();
+  const claims=readDemoClaims();
+  for(const player of roster(context.team).filter(p=>claims[p.id])){
+   members.append(button(TMTI18n.t('Révoquer l’accès de')+' '+nameForDemoProfile(player),()=>{
+    const current=readDemoClaims();delete current[player.id];
+    localStorage.setItem(demoClaimsKey(),JSON.stringify(current));
+    renderDemoAccessKey();
+   }));
+  }
+ }
+}
 function renderSharedLinkStatus(){
  const status=$('r48LinkStatus');status.hidden=!!data?.admin||who()?.role!=='captain';
  if(status.hidden)return;
@@ -1738,6 +1831,12 @@ function showLink(type,token){const u=new URL(location.href);u.hash=new URLSearc
 $('inviteCaptain').onclick=()=>action(async()=>{if(!adminLinkMode()||$('inviteCaptain').disabled)return;const selected=linkTeam;if(!confirm((linkStatuses.get(selected)===true?TMTI18n.t("Renouveler le lien d’équipe pour "):TMTI18n.t("Générer un lien d’équipe pour "))+(data.teams.find(t=>t.id===selected)?.name||TMTI18n.t("cette équipe"))+TMTI18n.t(" ? Le précédent lien sera désactivé. Les accès actifs, les rencontres et les estimations synchronisées sont conservés.")))return;linkBusy=true;linkStatusEpoch++;linkStatusBusy=false;adminButtonStates();renderAdminAccessList();try{const j=await rpc('t9a_create_captain_link',{p_team:selected});if(!j?.[0]?.token)throw Error(TMTI18n.t("Lien non confirmé par le serveur."));const u=new URL(location.href);u.hash=new URLSearchParams({invite:j[0].token}).toString();captainLinks.set(selected,u.href);linkStatuses.set(selected,true);showAdminLink();notify(TMTI18n.t("Lien créé. Tu peux le récupérer dans Détails."));}finally{linkBusy=false;$('linkStatusNotice').textContent='';renderAdminLinkSelectors();renderMembers();updateManagerButtons();}});
 $('revokeCaptain').onclick=()=>action(async()=>{if(!adminLinkMode()||$('revokeCaptain').disabled)return;const selected=linkTeam;if(!confirm(TMTI18n.t("Désactiver le lien d’équipe pour ")+(data.teams.find(t=>t.id===selected)?.name||TMTI18n.t("cette équipe"))+TMTI18n.t(" ? Les accès déjà actifs restent valables ; révoque le membre pour les retirer.")))return;linkBusy=true;linkStatusEpoch++;linkStatusBusy=false;adminButtonStates();renderAdminAccessList();try{await rpc('t9a_revoke_captain_link',{p_team:selected});captainLinks.delete(selected);linkStatuses.set(selected,false);showAdminLink();notify(TMTI18n.t("Lien d’équipe désactivé."));}finally{linkBusy=false;$('linkStatusNotice').textContent='';renderAdminLinkSelectors();renderMembers();updateManagerButtons();}});
 $('inviteTeam').onclick=()=>action(async()=>{
+ if(publicDemoAccess()){
+  if(who()?.role!=='captain')return;
+  write(demoAccessKeySlot(),demoPlayerUrl(roster(context.team).find(p=>p.id===who()?.player_id)));
+  renderDemoAccessKey();
+  return;
+ }
  const preview=adminPreviewRequested;
  if(preview?who()?.role!=='captain':localDemo)return;
  const player=$('captainPlayer').value;
@@ -1754,7 +1853,12 @@ $('inviteTeam').onclick=()=>action(async()=>{
  await reload();
  showLink('join',result[0].token);
 });
-$('revokeTeam').onclick=()=>action(async()=>{if(adminPreviewRequested){if(who()?.role!=='captain'||!previewSharedLink())return;if(!confirm(TMTI18n.t("Désactiver le lien commun ? Les accès déjà activés restent actifs.")))return;write('preview-shared-link','');renderPreviewSharedLink();return;}if(localDemo)return;if(confirm(TMTI18n.t("Désactiver le lien commun ? Les accès déjà activés restent actifs."))){await rpc('t9a_revoke_shared_link',{p_team:context.team});r48SharedLinks.set(r48LinkKey(),{url:''});renderSharedLinkStatus();notify(TMTI18n.t("Lien commun désactivé."))}});
+$('revokeTeam').onclick=()=>action(async()=>{
+ if(publicDemoAccess()){
+  if(who()?.role!=='captain')return;
+  write(demoAccessKeySlot(),'');renderDemoAccessKey();return;
+ }
+ if(adminPreviewRequested){if(who()?.role!=='captain'||!previewSharedLink())return;if(!confirm(TMTI18n.t("Désactiver le lien commun ? Les accès déjà activés restent actifs.")))return;write('preview-shared-link','');renderPreviewSharedLink();return;}if(localDemo)return;if(confirm(TMTI18n.t("Désactiver le lien commun ? Les accès déjà activés restent actifs."))){await rpc('t9a_revoke_shared_link',{p_team:context.team});r48SharedLinks.set(r48LinkKey(),{url:''});renderSharedLinkStatus();notify(TMTI18n.t("Lien commun désactivé."))}});
 $('copyLink').onclick=()=>action(async()=>{const url=data?.admin?await retrieveCaptainLink(linkTeam):$('inviteLink').value;if(!url)throw Error(TMTI18n.t("Lien indisponible."));await navigator.clipboard.writeText(url);notify(TMTI18n.t("Lien copié."))});
 // Gestion administrative : les politiques RLS existantes autorisent les opérations.
 let managerBusy=false,managerMode='real',managerTargetId='',managerExpectedName='';
@@ -1912,7 +2016,9 @@ $('nrImportConfirm').onclick=()=>action(async()=>{
 });
 nrImportControls();
 
-window.addEventListener('storage',e=>{if(localDemo){if(e.key===localDemoPrefix()+cacheKey()&&e.newValue){try{data=JSON.parse(e.newValue);show();}catch{}}return;}if(dynamicDemo){if(demoPersistent&&e.key===demoNamespace()+'demo-denied'&&e.newValue!==null){data=null;demoUnavailable=true;show();$('login').hidden=true;$('app').hidden=true;$('demoUnavailableText').textContent=TMTI18n.t('Accès refusé.');$('demoUnavailableExit').textContent=TMTI18n.t('Quitter la démo');$('demoUnavailableExit').onclick=()=>location.replace(location.pathname+location.search);$('demoUnavailable').hidden=false;}return;}if(e.key===sessionKey){const s=read(sessionKey,null);if(!s||s.user.id!==session?.user?.id){location.reload();return}if(adminAssuranceRequired(s)&&!TMTAdminMfa.isAal2(s.access_token,s.user.id,false)){location.reload();return;}session=s}if(session&&e.key)off02Schedule(e.key);if(session&&(e.key===cacheKey()||e.key===queueKey())){data=read(cacheKey(),data);refreshQueue();if(matrixMode||inWorkspace()||window.PairingUI?.isOpen()||e.key===queueKey())show();if(!matrixMode&&e.key===queueKey()){renderConflict();void flush();}}});
+window.addEventListener('storage',e=>{
+ if(offlineDemoSize&&e.key===demoClaimsKey()){if(data)show();return;}
+if(localDemo){if(e.key===localDemoPrefix()+cacheKey()&&e.newValue){try{data=JSON.parse(e.newValue);show();}catch{}}return;}if(dynamicDemo){if(demoPersistent&&e.key===demoNamespace()+'demo-denied'&&e.newValue!==null){data=null;demoUnavailable=true;show();$('login').hidden=true;$('app').hidden=true;$('demoUnavailableText').textContent=TMTI18n.t('Accès refusé.');$('demoUnavailableExit').textContent=TMTI18n.t('Quitter la démo');$('demoUnavailableExit').onclick=()=>location.replace(location.pathname+location.search);$('demoUnavailable').hidden=false;}return;}if(e.key===sessionKey){const s=read(sessionKey,null);if(!s||s.user.id!==session?.user?.id){location.reload();return}if(adminAssuranceRequired(s)&&!TMTAdminMfa.isAal2(s.access_token,s.user.id,false)){location.reload();return;}session=s}if(session&&e.key)off02Schedule(e.key);if(session&&(e.key===cacheKey()||e.key===queueKey())){data=read(cacheKey(),data);refreshQueue();if(matrixMode||inWorkspace()||window.PairingUI?.isOpen()||e.key===queueKey())show();if(!matrixMode&&e.key===queueKey()){renderConflict();void flush();}}});
 window.addEventListener('hashchange',()=>{const next=new URLSearchParams(location.hash.slice(1));if(retiredLocalDemo||dynamicDemo||next.has('sandbox')||next.has('offline-demo')||next.has('admin-preview')||localDemo||inviteToken||teamToken||next.get('local')==='1'||next.has('invite')||next.has('join'))location.reload();});
 window.addEventListener('beforeunload',e=>{if(roundDrafts.size){e.preventDefault();e.returnValue='';}});
 window.addEventListener('online',()=>{if(dynamicDemo&&demoUnavailable&&demoStartupRetryable&&(session||demoFreshEligible))void startDynamicDemo();else void reload({quiet:true});});window.addEventListener('offline',()=>{if(localDemo){refreshOff01();return;}online=false;status();renderConflict();window.PairingUI?.syncStatus()});
@@ -1953,7 +2059,30 @@ function startAdminPreview(){
 async function startMigratedApplication(){
  if(publicLanding){recoveryStarting=false;show();return;}
  if(adminPreviewRequested){startAdminPreview();return;}
- if(localDemo&&prodHost()){try{const seed=TMTOfflineDemo.build(localDemoSize);if(!read(cacheKey(),null)){write(cacheKey(),seed.data);write(contextKey(),seed.context);}loadLocal();if(!data||data.admin!==false||data.members?.[0]?.user_id!==session.user.id)throw Error('Invalid offline demo');context={...seed.context,...context};recoveryStarting=false;show();if([6,8].includes(offlineDemoSize)&&params.has('live-room')){if(params.get('real-guest')==='1')document.body.classList.add('tmt-real-live-guest');selectWorkspaceTab('pairing');}}catch(e){recoveryStarting=false;demoUnavailable=true;migrationScreen(TMTI18n.t('Stockage local indisponible : estimation non enregistrée.'));}return;}
+ if(localDemo&&prodHost()){try{const seed=TMTOfflineDemo.build(localDemoSize);
+ const liveRequest=!playerDemo&&params.has('live-room');
+ if(!liveRequest){
+  seed.data.members[0].player_id=null;
+  if(playerDemo){
+   seed.data.members[0].role='player';
+   const captain=seed.data.players.find(p=>p.team_id===seed.context.team&&p.display_order===Number(params.get('demo-captain')));
+   if(captain)seed.data.captains=[{team_id:seed.context.team,player_id:captain.id}];
+  }
+ }
+ if(!read(cacheKey(),null)){write(cacheKey(),seed.data);write(contextKey(),seed.context);}
+ loadLocal();
+ if(!data||data.admin!==false||data.members?.[0]?.user_id!==session.user.id)throw Error('Invalid offline demo');
+ if(!liveRequest&&!read('demo-onboarding-v1',false)){
+  data.members[0].player_id=null;
+  write(cacheKey(),data);
+  write('demo-onboarding-v1',true);
+ }
+ if(liveRequest&&!playerDemo&&!data.members[0].player_id){
+  data.members[0].player_id=seed.data.members[0].player_id;
+  write(cacheKey(),data);
+ }
+ context={...seed.context,...context};recoveryStarting=false;show();
+ if(liveRequest&&[6,8].includes(offlineDemoSize)){if(params.get('real-guest')==='1')document.body.classList.add('tmt-real-live-guest');selectWorkspaceTab('pairing');}}catch(e){recoveryStarting=false;demoUnavailable=true;migrationScreen(TMTI18n.t('Stockage local indisponible : estimation non enregistrée.'));}return;}
  if(retiredLocalDemo){recoveryStarting=false;showRetiredDemo();return;}
  if(!prodHost()){recoveryStarting=false;demoUnavailable=true;migrationScreen(TMTI18n.t('PREPROD : configure une base de test distincte.'));return;}
  // Do not expose login or auto-create an anonymous profile while legacy recovery is pending.
