@@ -65,3 +65,5 @@ self.addEventListener('message',e=>{
 // Refresh cached demo access and onboarding.
 
 // Refresh team estimates and profile selection.
+
+// Refresh estimate progress bars.
