@@ -1151,6 +1151,24 @@ function setOwnEstimatesOpen(open){
  $('entries').hidden=!open;
  $('entryHelp').hidden=!open;
 }
+function alignEstimateHeading(heading,title,count,chevron){
+ heading.style.display='grid';
+ heading.style.gridTemplateColumns=chevron?'minmax(0,1fr) auto 16px':'minmax(0,1fr) auto';
+ heading.style.alignItems='center';
+ heading.style.columnGap='8px';
+ heading.style.textAlign='start';
+ title.style.minWidth='0';
+ title.style.overflowWrap='anywhere';
+ if(chevron){
+  title.style.font='inherit';
+  count.style.font='inherit';
+  count.style.fontSize='0.85em';
+ }
+ count.style.fontVariantNumeric='tabular-nums';
+ count.style.textAlign='end';
+ heading.append(title,count);
+ if(chevron)heading.append(chevron);
+}
 function setupOwnEstimatesToggle(){
  if($('ownEstimatesToggle'))return;
  const title=$('awayTitle'),progress=$('progress'),heading=title.parentElement;
@@ -1161,10 +1179,7 @@ function setupOwnEstimatesToggle(){
  toggle.style.justifyContent='space-between';
  toggle.setAttribute('aria-controls','entries');
  toggle.onclick=()=>setOwnEstimatesOpen(toggle.getAttribute('aria-expanded')!=='true');
- const text=el('span');
- const chevron=dropdownChevron('supplement-chevron');
- text.append(title,document.createTextNode(' '),progress);
- toggle.append(text,chevron);
+ alignEstimateHeading(toggle,title,progress,dropdownChevron('supplement-chevron'));
  heading.replaceChildren(toggle);
  setOwnEstimatesOpen(true);
 }
@@ -1186,10 +1201,26 @@ function renderTeamEstimateTotal(m,opponents,member){
  track.style.flexBasis='100%';
  styleEstimateTrack(track,fill,completed,players.length*opponents.length);
  track.append(fill);
- header.replaceChildren(el('span',team.name),document.createTextNode(' '),count,track);
+ header.replaceChildren();
+ alignEstimateHeading(header,el('span',team.name),count);
+ track.style.gridColumn='1 / -1';
+ header.append(track);
 }
-function renderSupplement(m,p,opps,w,anchor=null){const host=$('captainSupplement');host.hidden=!(m&&p&&w?.role==='captain'&&!matrixMode);if(host.hidden){host.replaceChildren();return;}const content=document.createDocumentFragment();const scope=m.id+':'+w.id;if(scope!==supplementContext){supplementContext=scope;supplementOpen=false;supplementPlayer='';}const wrap=el('div',null,'supplement-toggle-row'),button=el('button',null,'supplement-toggle');button.type='button';button.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M15 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg>';button.append(document.createTextNode(TMTI18n.t("Estimations de mes coéquipiers")),dropdownChevron('supplement-chevron'));button.style.width="min(100%,520px)";button.style.justifyContent="space-between";button.setAttribute('aria-expanded',String(supplementOpen));button.dataset.supplementAnchor='toggle';button.onclick=()=>{const anchor=supplementAnchor(button);supplementOpen=!supplementOpen;renderSupplement(m,p,opps,w,anchor)};wrap.append(button);content.append(wrap);if(!supplementOpen){host.replaceChildren(content);restoreSupplementAnchor(anchor);return;}
- let count=0;for(const player of roster(context.team).filter(x=>x.id!==w.player_id)){const eligible=opps;if(!eligible.length)continue;count++;const valid=opps.filter(q=>labels.includes(value(m.id,player.id,q.id))).length,missing=eligible.filter(q=>!record(m.id,player.id,q.id)).length;const panel=el('div',null,'supplement-panel'),head=el('button',null,'supplement-head'),identity=el('span',null,'supplement-identity'),progress=el('span',null,'supplement-progress'),track=el('span',null,'track'),fill=el('i');identity.append(playerNameNode(player,'strong'),el('small',factionLabel(player.faction)));styleEstimateTrack(track,fill,valid,opps.length);track.append(fill);progress.append(el('small',valid+'/'+opps.length+TMTI18n.t(" estimations")),track);head.type='button';head.setAttribute('aria-expanded',String(supplementPlayer===player.id));head.append(emblem(player),identity,progress,dropdownChevron('supplement-chevron'));head.dataset.supplementAnchor='player:'+player.id;head.onclick=()=>{const anchor=supplementAnchor(head);supplementPlayer=supplementPlayer===player.id?'':player.id;renderSupplement(m,p,opps,w,anchor)};panel.append(head);if(supplementPlayer===player.id){const rows=el('div',null,'supplement-rows');rows.append(el('small',missing+TMTI18n.t(" estimation(s) manquante(s)"),'muted'));for(const q of eligible)rows.append(estimateRow(m,player,q,true));panel.append(rows)}content.append(panel)}if(!count)content.append(el('p',TMTI18n.t("Toutes les estimations des coéquipiers sont renseignées par les joueurs."),'muted'));host.replaceChildren(content);restoreSupplementAnchor(anchor,{reveal:true});}
+function renderSupplement(m,p,opps,w,anchor=null){const host=$('captainSupplement');host.hidden=!(m&&p&&w?.role==='captain'&&!matrixMode);if(host.hidden){host.replaceChildren();return;}const content=document.createDocumentFragment();const scope=m.id+':'+w.id;if(scope!==supplementContext){supplementContext=scope;supplementOpen=false;supplementPlayer='';}const wrap=el('div',null,'supplement-toggle-row'),button=el('button',null,'supplement-toggle');button.type='button';const teammates=roster(context.team).filter(player=>player.id!==w.player_id);
+ const completed=teammates.reduce((total,player)=>total+opps.filter(q=>labels.includes(value(m.id,player.id,q.id))).length,0);
+ const total=teammates.length*opps.length;
+ const counter=el('small',completed+'/'+total+TMTI18n.t(" estimations"),'muted');
+ alignEstimateHeading(button,el('span',TMTI18n.t("Estimations de mes coéquipiers")),counter,dropdownChevron('supplement-chevron'));
+ button.style.width='100%';
+ wrap.style.display='grid';
+ wrap.style.gap='8px';
+ wrap.style.width='min(100%,520px)';
+ wrap.style.marginInline='auto';
+ const teamTrack=el('span',null,'track'),teamFill=el('i');
+ styleEstimateTrack(teamTrack,teamFill,completed,total);
+ teamTrack.append(teamFill);
+ button.setAttribute('aria-expanded',String(supplementOpen));button.dataset.supplementAnchor='toggle';button.onclick=()=>{const anchor=supplementAnchor(button);supplementOpen=!supplementOpen;renderSupplement(m,p,opps,w,anchor)};wrap.append(button,teamTrack);content.append(wrap);if(!supplementOpen){host.replaceChildren(content);restoreSupplementAnchor(anchor);return;}
+ let count=0;for(const player of teammates){const eligible=opps;if(!eligible.length)continue;count++;const valid=opps.filter(q=>labels.includes(value(m.id,player.id,q.id))).length,missing=eligible.filter(q=>!record(m.id,player.id,q.id)).length;const panel=el('div',null,'supplement-panel'),head=el('button',null,'supplement-head'),identity=el('span',null,'supplement-identity'),progress=el('span',null,'supplement-progress'),track=el('span',null,'track'),fill=el('i');identity.append(playerNameNode(player,'strong'),el('small',factionLabel(player.faction)));styleEstimateTrack(track,fill,valid,opps.length);track.append(fill);progress.append(el('small',valid+'/'+opps.length+TMTI18n.t(" estimations")),track);head.type='button';head.setAttribute('aria-expanded',String(supplementPlayer===player.id));head.append(emblem(player),identity,progress,dropdownChevron('supplement-chevron'));head.dataset.supplementAnchor='player:'+player.id;head.onclick=()=>{const anchor=supplementAnchor(head);supplementPlayer=supplementPlayer===player.id?'':player.id;renderSupplement(m,p,opps,w,anchor)};panel.append(head);if(supplementPlayer===player.id){const rows=el('div',null,'supplement-rows');rows.append(el('small',missing+TMTI18n.t(" estimation(s) manquante(s)"),'muted'));for(const q of eligible)rows.append(estimateRow(m,player,q,true));panel.append(rows)}content.append(panel)}if(!count)content.append(el('p',TMTI18n.t("Toutes les estimations des coéquipiers sont renseignées par les joueurs."),'muted'));host.replaceChildren(content);restoreSupplementAnchor(anchor,{reveal:true});}
 async function saveSupplement(m,p,q,v,expected,risk=false){if(supplementSaving||!isDelegated(p)||!labels.includes(v))return false;supplementSaving=true;try{return await saveEstimate(m,p,q,v,expected,'captain',risk);}finally{supplementSaving=false;}}
 function detail(m,p,q){const dlg=$('estimateDialog'),delegated=isDelegated(p),expected=versionOf(record(m.id,p.id,q.id));dlg.dataset.tmtEstimatePlayer=p.id;dlg.dataset.tmtEstimateOpponent=q.id;dlg.classList.toggle('estimate-comparison',delegated);$('estimateOwn').hidden=!delegated;$('estimateAwayName').hidden=!delegated;$('estimateAwayName').replaceChildren(listIdentity(q));$('estimateOwnName').replaceChildren(listIdentity(p));$('estimateFor').hidden=!delegated;$('estimateFor').textContent=delegated?TMTI18n.t("Saisie pour ")+(p.nickname||p.name):'';$('estimateModeTitle').textContent=delegated?TMTI18n.t("Estimation de ")+(p.nickname||p.name):TMTI18n.t("Mon estimation");$('estimateHint').textContent=TMTI18n.t("Enregistrement au clic");$('backTeam').textContent=teams().find(t=>t.id===q.team_id)?.name||TMTI18n.t("Équipe adverse");$('detailIcon').replaceChildren(iconFor(q));$('detailName').textContent=q.nickname||q.name;$('detailFaction').textContent=factionLabel(q.faction);$('detailPoints').textContent=(q.army_points??'—')+' pts';if(delegated)renderArmy($('ownArmy'),p);else $('ownArmy').replaceChildren();renderArmy($('army'),q);const v=value(m.id,p.id,q.id);$('chosen').textContent=v||'…';$('a14Risk').checked=explosive(m.id,p.id,q.id);$('a14Risk').disabled=false;$('scores').replaceChildren();for(const label of labels){const b=el('button',label,'score '+color(label));b.type='button';b.setAttribute('aria-pressed',String(v===label));if(v===label)markCaptainEstimate(b,m.id,p.id,q.id);b.onclick=async()=>{if(supplementSaving)return;for(const btn of $('scores').querySelectorAll('button'))btn.disabled=true;const risk=$('a14Risk').checked;$('a14Risk').disabled=true;const ok=await (delegated?saveSupplement(m,p,q,label,expected,risk):saveEstimate(m,p,q,label,expected,'player',risk));$('a14Risk').disabled=false;if(ok&&dlg.open){dlg.close();document.dispatchEvent(new CustomEvent('tmt:estimate-saved',{detail:{matchId:m.id,playerId:p.id,opponentId:q.id,delegated,estimate:label,previousEstimate:v,risk}}));}else for(const btn of $('scores').querySelectorAll('button'))btn.disabled=false;};$('scores').append(b)}dlg.showModal();$('army').scrollTop=0;$('ownArmy').scrollTop=0;}
 $('estimateBack').onclick=()=>$('estimateDialog').close();
