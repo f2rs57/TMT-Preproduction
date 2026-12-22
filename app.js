@@ -1172,14 +1172,20 @@ function alignEstimateHeading(heading,title,count,chevron){
 function setupOwnEstimatesToggle(){
  if($('ownEstimatesToggle'))return;
  const title=$('awayTitle'),progress=$('progress'),heading=title.parentElement;
- const toggle=el('button',null,'supplement-toggle');
+ const toggle=el('button',null,'supplement-toggle estimate-progress-toggle');
  toggle.type='button';
  toggle.id='ownEstimatesToggle';
  toggle.style.width='100%';
- toggle.style.justifyContent='space-between';
  toggle.setAttribute('aria-controls','entries');
  toggle.onclick=()=>setOwnEstimatesOpen(toggle.getAttribute('aria-expanded')!=='true');
  alignEstimateHeading(toggle,title,progress,dropdownChevron('supplement-chevron'));
+ const track=$('entryTrack');
+ const bar=el('span',null,'track estimate-toggle-track');
+ bar.id=track.id;
+ bar.hidden=track.hidden;
+ bar.append($('entryBar'));
+ track.remove();
+ toggle.append(bar);
  heading.replaceChildren(toggle);
  setOwnEstimatesOpen(true);
 }
@@ -1206,20 +1212,16 @@ function renderTeamEstimateTotal(m,opponents,member){
  track.style.gridColumn='1 / -1';
  header.append(track);
 }
-function renderSupplement(m,p,opps,w,anchor=null){const host=$('captainSupplement');host.hidden=!(m&&p&&w?.role==='captain'&&!matrixMode);if(host.hidden){host.replaceChildren();return;}const content=document.createDocumentFragment();const scope=m.id+':'+w.id;if(scope!==supplementContext){supplementContext=scope;supplementOpen=false;supplementPlayer='';}const wrap=el('div',null,'supplement-toggle-row'),button=el('button',null,'supplement-toggle');button.type='button';const teammates=roster(context.team).filter(player=>player.id!==w.player_id);
+function renderSupplement(m,p,opps,w,anchor=null){const host=$('captainSupplement');host.hidden=!(m&&p&&w?.role==='captain'&&!matrixMode);if(host.hidden){host.replaceChildren();return;}const content=document.createDocumentFragment();const scope=m.id+':'+w.id;if(scope!==supplementContext){supplementContext=scope;supplementOpen=false;supplementPlayer='';}const wrap=el('div',null,'supplement-toggle-row'),button=el('button',null,'supplement-toggle estimate-progress-toggle');button.type='button';const teammates=roster(context.team).filter(player=>player.id!==w.player_id);
  const completed=teammates.reduce((total,player)=>total+opps.filter(q=>labels.includes(value(m.id,player.id,q.id))).length,0);
  const total=teammates.length*opps.length;
  const counter=el('small',completed+'/'+total+TMTI18n.t(" estimations"),'muted');
  alignEstimateHeading(button,el('span',TMTI18n.t("Estimations de mes coéquipiers")),counter,dropdownChevron('supplement-chevron'));
  button.style.width='100%';
- wrap.style.display='grid';
- wrap.style.gap='8px';
- wrap.style.width='min(100%,520px)';
- wrap.style.marginInline='auto';
- const teamTrack=el('span',null,'track'),teamFill=el('i');
+ const teamTrack=el('span',null,'track estimate-toggle-track'),teamFill=el('i');
  styleEstimateTrack(teamTrack,teamFill,completed,total);
  teamTrack.append(teamFill);
- button.setAttribute('aria-expanded',String(supplementOpen));button.dataset.supplementAnchor='toggle';button.onclick=()=>{const anchor=supplementAnchor(button);supplementOpen=!supplementOpen;renderSupplement(m,p,opps,w,anchor)};wrap.append(button,teamTrack);content.append(wrap);if(!supplementOpen){host.replaceChildren(content);restoreSupplementAnchor(anchor);return;}
+ button.setAttribute('aria-expanded',String(supplementOpen));button.dataset.supplementAnchor='toggle';button.onclick=()=>{const anchor=supplementAnchor(button);supplementOpen=!supplementOpen;renderSupplement(m,p,opps,w,anchor)};button.append(teamTrack);wrap.append(button);content.append(wrap);if(!supplementOpen){host.replaceChildren(content);restoreSupplementAnchor(anchor);return;}
  let count=0;for(const player of teammates){const eligible=opps;if(!eligible.length)continue;count++;const valid=opps.filter(q=>labels.includes(value(m.id,player.id,q.id))).length,missing=eligible.filter(q=>!record(m.id,player.id,q.id)).length;const panel=el('div',null,'supplement-panel'),head=el('button',null,'supplement-head'),identity=el('span',null,'supplement-identity'),progress=el('span',null,'supplement-progress'),track=el('span',null,'track'),fill=el('i');identity.append(playerNameNode(player,'strong'),el('small',factionLabel(player.faction)));styleEstimateTrack(track,fill,valid,opps.length);track.append(fill);progress.append(el('small',valid+'/'+opps.length+TMTI18n.t(" estimations")),track);head.type='button';head.setAttribute('aria-expanded',String(supplementPlayer===player.id));head.append(emblem(player),identity,progress,dropdownChevron('supplement-chevron'));head.dataset.supplementAnchor='player:'+player.id;head.onclick=()=>{const anchor=supplementAnchor(head);supplementPlayer=supplementPlayer===player.id?'':player.id;renderSupplement(m,p,opps,w,anchor)};panel.append(head);if(supplementPlayer===player.id){const rows=el('div',null,'supplement-rows');rows.append(el('small',missing+TMTI18n.t(" estimation(s) manquante(s)"),'muted'));for(const q of eligible)rows.append(estimateRow(m,player,q,true));panel.append(rows)}content.append(panel)}if(!count)content.append(el('p',TMTI18n.t("Toutes les estimations des coéquipiers sont renseignées par les joueurs."),'muted'));host.replaceChildren(content);restoreSupplementAnchor(anchor,{reveal:true});}
 async function saveSupplement(m,p,q,v,expected,risk=false){if(supplementSaving||!isDelegated(p)||!labels.includes(v))return false;supplementSaving=true;try{return await saveEstimate(m,p,q,v,expected,'captain',risk);}finally{supplementSaving=false;}}
 function detail(m,p,q){const dlg=$('estimateDialog'),delegated=isDelegated(p),expected=versionOf(record(m.id,p.id,q.id));dlg.dataset.tmtEstimatePlayer=p.id;dlg.dataset.tmtEstimateOpponent=q.id;dlg.classList.toggle('estimate-comparison',delegated);$('estimateOwn').hidden=!delegated;$('estimateAwayName').hidden=!delegated;$('estimateAwayName').replaceChildren(listIdentity(q));$('estimateOwnName').replaceChildren(listIdentity(p));$('estimateFor').hidden=!delegated;$('estimateFor').textContent=delegated?TMTI18n.t("Saisie pour ")+(p.nickname||p.name):'';$('estimateModeTitle').textContent=delegated?TMTI18n.t("Estimation de ")+(p.nickname||p.name):TMTI18n.t("Mon estimation");$('estimateHint').textContent=TMTI18n.t("Enregistrement au clic");$('backTeam').textContent=teams().find(t=>t.id===q.team_id)?.name||TMTI18n.t("Équipe adverse");$('detailIcon').replaceChildren(iconFor(q));$('detailName').textContent=q.nickname||q.name;$('detailFaction').textContent=factionLabel(q.faction);$('detailPoints').textContent=(q.army_points??'—')+' pts';if(delegated)renderArmy($('ownArmy'),p);else $('ownArmy').replaceChildren();renderArmy($('army'),q);const v=value(m.id,p.id,q.id);$('chosen').textContent=v||'…';$('a14Risk').checked=explosive(m.id,p.id,q.id);$('a14Risk').disabled=false;$('scores').replaceChildren();for(const label of labels){const b=el('button',label,'score '+color(label));b.type='button';b.setAttribute('aria-pressed',String(v===label));if(v===label)markCaptainEstimate(b,m.id,p.id,q.id);b.onclick=async()=>{if(supplementSaving)return;for(const btn of $('scores').querySelectorAll('button'))btn.disabled=true;const risk=$('a14Risk').checked;$('a14Risk').disabled=true;const ok=await (delegated?saveSupplement(m,p,q,label,expected,risk):saveEstimate(m,p,q,label,expected,'player',risk));$('a14Risk').disabled=false;if(ok&&dlg.open){dlg.close();document.dispatchEvent(new CustomEvent('tmt:estimate-saved',{detail:{matchId:m.id,playerId:p.id,opponentId:q.id,delegated,estimate:label,previousEstimate:v,risk}}));}else for(const btn of $('scores').querySelectorAll('button'))btn.disabled=false;};$('scores').append(b)}dlg.showModal();$('army').scrollTop=0;$('ownArmy').scrollTop=0;}
