@@ -63,3 +63,5 @@ self.addEventListener('message',e=>{
 // Refresh cached pairing advice and guide.
 
 // Refresh cached demo access and onboarding.
+
+// Refresh team estimates and profile selection.
