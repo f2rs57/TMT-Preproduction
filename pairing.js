@@ -111,7 +111,7 @@ function score(i,j){
  return entered;
 }
 function pairingRisk(own,away){
- return (active.liveRoom?.seat!==2||active.liveRoom.real)&&explosive(active.m.id,own.id,away.id);
+ return typeof explosive==='function'&&(active.liveRoom?.seat!==2||active.liveRoom.real)&&explosive(active.m.id,own.id,away.id);
 }
 function matrix(){return active.own.map((p,i)=>active.away.map((q,j)=>labels.indexOf(score(i,j)))).map(r=>r.map(v=>v<0?null:estimateMidpoints[v]));}
 // The decision snapshot contains only information revealed in previous phases.
@@ -202,6 +202,10 @@ function setCardReveal(b,suggested){
 function fitDecisionAdvice(board){
  const hints=board?.querySelector('.p-decision-hints');
  if(!hints||!hints.clientHeight)return;
+ if(hints.dataset.adviceExpanded){
+   for(const property of ['height','min-height','max-height','flex'])hints.style.removeProperty(property);
+   delete hints.dataset.adviceExpanded;
+ }
  const note=hints.querySelector('.p-pool-advice'),detail=note?.querySelector(':scope > span'),title=note?.querySelector(':scope > strong'),help=hints.querySelector('.p-help');
  // Fonts are determined exclusively by the responsive CSS, never by phase or text.
  if(detail?.dataset.r69Full)detail.textContent=detail.dataset.r69Full;
@@ -213,6 +217,15 @@ function fitDecisionAdvice(board){
  if(detail?.dataset.r69Compact)detail.textContent=detail.dataset.r69Compact;
  if(title?.dataset.r69Compact)title.textContent=title.dataset.r69Compact;
  if(fit())return;
+ if(note?.classList.contains('p-inline-recommendation')){
+   // Keep the explanation and phase instructions readable when the fixed slot is too short.
+   hints.style.setProperty('height','auto','important');
+   hints.style.setProperty('min-height','0','important');
+   hints.style.setProperty('max-height','none','important');
+   hints.style.setProperty('flex','0 0 auto','important');
+   hints.dataset.adviceExpanded='true';
+   return;
+ }
  // Phase help duplicates the button and lane captions. Keep its full wording accessible.
  if(help){hints.setAttribute('aria-label',help.textContent);help.style.setProperty('display','none','important');}
  if(fit())return;
@@ -317,50 +330,33 @@ function formatUtility(v){
  const top=Math.floor(v/10000),rest=v-top*10000,good=Math.floor(rest/200);
  return top+' × 17-20, '+good+' × 14-16'+(active.own.some(u=>active.away.some(q=>pairingRisk(u,q)))?' ('+TMTI18n.t('potentiel')+')':'')+', '+fmt(rest-good*200)+TMTI18n.t(" points estimés");
 }
-function comparisonText(c){
- if(!c||!Number.isFinite(c.recommended))return '';
- if(c.alternative===null)return TMTI18n.t("Seul choix possible.");
- if(c.recommended===c.alternative)return TMTI18n.t("Équivalent à la meilleure alternative.");
- const fmt=x=>x.toLocaleString(TMTI18n.locale,{maximumFractionDigits:1});
- if(active.strategy==='global'){const count=v=>Math.max(0,Math.ceil(-v/200));if(count(c.recommended)!==count(c.alternative))return TMTI18n.t('Matchups explosifs : ')+count(c.recommended)+' / '+count(c.alternative)+TMTI18n.t(' (meilleure alternative).');return TMTI18n.t('Scénario défavorable : ')+fmt(c.recommended+200*count(c.recommended))+TMTI18n.t(' pts contre ')+fmt(c.alternative+200*count(c.alternative))+TMTI18n.t(' pts pour la meilleure alternative.');}
- if(active.strategy==='balanced')return TMTI18n.t("Indice équilibré : ")+fmt(c.recommended)+TMTI18n.t(" contre ")+fmt(c.alternative)+TMTI18n.t(" pour la meilleure alternative.");
- const parts=v=>{const t=Math.floor(v/10000),r=v-t*10000,g=Math.floor(r/200);return [t,g,r-g*200];};
- const a=parts(c.recommended),b=parts(c.alternative),k=a.findIndex((v,i)=>v!==b[i]);
- return TMTI18n.t("Scénario défavorable : ")+fmt(a[k])+TMTI18n.t(" contre ")+fmt(b[k])+' '+[TMTI18n.t("match(s) à potentiel 17-20"),TMTI18n.t("match(s) à potentiel 14-16"),TMTI18n.t("points collectifs")][k]+'.';
+function advicePhrase(key,values={}){
+ return TMTI18n.t(key).replace(/\{(\w+)\}/g,(token,name)=>values[name]??token);
 }
-function defenderAdviceReason(defender,alternative){
- const opponents=remaining('away');
- const ranges=i=>opponents.map(j=>({j,band:labels.indexOf(score(i,j))})).filter(x=>x.band>=0);
- const ours=ranges(defender);
- const good=ours.filter(({band})=>band>=labels.indexOf('14-16'));
- const other=Number.isInteger(alternative)?ranges(alternative).filter(({band})=>band>=labels.indexOf('14-16')):[];
- const language=['fr','en','de','it','es','pl'].indexOf(TMTI18n.lang);
- const words=[
-  ['Garde {name} en réserve : {count} bons matchups encore disponibles.','En réserve : {name} ({count} bons matchups).','Son seul bon matchup est {name}. Le défendre garde cette possibilité ouverte.','Seul bon matchup : {name}.','Même face aux deux réponses les plus difficiles, tu gardes une estimation à {range}.','Plancher : {range}.'],
-  ['Keep {name} in reserve: {count} favourable matchups are still available.','Keep {name} back ({count} favourable matchups).','Their only favourable matchup is {name}. Defending keeps it in play.','Only favourable matchup: {name}.','Even against the two toughest replies, you keep an estimated {range}.','Floor: {range}.'],
-  ['Halte {name} zurück: {count} günstige Paarungen sind noch möglich.','Reserve: {name} ({count} günstige Paarungen).','Die einzige günstige Paarung ist {name}. Als Verteidiger bleibt sie möglich.','Einzige günstige Paarung: {name}.','Selbst bei den zwei härtesten Antworten kannst du {range} wählen.','Untergrenze: {range}.'],
-  ['Tieni {name} in riserva: restano {count} abbinamenti favorevoli.','In riserva: {name} ({count} abbinamenti favorevoli).','L’unico abbinamento favorevole è {name}. In difesa resta possibile.','Unico abbinamento favorevole: {name}.','Anche contro le due risposte peggiori puoi scegliere {range}.','Minimo: {range}.'],
-  ['Reserva a {name}: aún tiene {count} cruces favorables.','Reserva: {name} ({count} cruces favorables).','Su único cruce favorable es {name}. Como defensor sigue siendo posible.','Único cruce favorable: {name}.','Incluso frente a sus dos peores respuestas puedes elegir {range}.','Mínimo: {range}.'],
-  ['Zachowaj {name} w rezerwie: zostało {count} korzystnych par.','Rezerwa: {name} ({count} korzystnych par).','Jedyna korzystna para to {name}. Obrona zachowuje tę opcję.','Jedyna korzystna para: {name}.','Nawet przy dwóch najtrudniejszych odpowiedziach możesz wybrać {range}.','Minimum: {range}.']
- ][language<0?1:language];
- const format=(index,values)=>words[index].replace(/\{(\w+)\}/g,(_,key)=>values[key]);
- if(good.length<other.length&&other.length>=2){
-  const values={name:name(active.own[alternative]),count:other.length};
-  // Keep the alternative available for its wider set of good matchups.
-  return [format(0,values)+(good.length===1?' '+format(2,{name:name(active.away[good[0].j])}):''),format(1,values)];
+function comparisonText(comparison){
+ const {recommended,alternative}=comparison??{};
+ if(!Number.isFinite(recommended))return '';
+ if(alternative===null)return TMTI18n.t("C’est la seule option à cette étape.");
+ if(!Number.isFinite(alternative))return '';
+ if(recommended===alternative)return TMTI18n.t("Pour l’équipe, les deux choix se valent.");
+ const fmt=value=>value.toLocaleString(TMTI18n.locale,{maximumFractionDigits:1});
+ let chosen=recommended,other=alternative;
+ if(active.strategy==='balanced')return TMTI18n.t("Ce choix offre le meilleur compromis entre le total de l’équipe, les grosses victoires et le risque.");
+ if(active.strategy==='global'){
+  const risky=value=>Math.max(0,Math.ceil(-value/200));
+  const chosenRisk=risky(chosen),otherRisk=risky(other);
+  if(chosenRisk!==otherRisk)return advicePhrase("Pour l’équipe, moins de duels risqués : {chosen} au lieu de {other}.",{chosen:chosenRisk,other:otherRisk});
+  chosen+=200*chosenRisk;
+  other+=200*otherRisk;
+ }else{
+  const parts=value=>{const top=Math.floor(value/10000),rest=value-top*10000,good=Math.floor(rest/200);return [top,good,rest-good*200];};
+  const recommendedParts=parts(chosen),alternativeParts=parts(other);
+  if(recommendedParts[0]!==alternativeParts[0])return advicePhrase("Ce choix laisse plus de duels où l’équipe peut viser {points} points ou plus.",{points:17});
+  if(recommendedParts[1]!==alternativeParts[1])return advicePhrase("Ce choix laisse plus de duels où l’équipe peut viser {points} points ou plus.",{points:14});
+  chosen=recommendedParts[2];
+  other=alternativeParts[2];
  }
- if(good.length===1){
-  const values={name:name(active.away[good[0].j])};
-  return [format(2,values),format(3,values)];
- }
- if(ours.length===opponents.length&&ours.length>=2){
-  const worst=ours.map(({band})=>band).sort((a,b)=>a-b);
-  if(worst[1]>=labels.indexOf('10')){
-   const values={range:labels[worst[1]]};
-   return [format(4,values),format(5,values)];
-  }
- }
- return ['',''];
+ return advicePhrase("Même si l’adversaire répond au mieux, l’équipe peut viser {chosen} pts au lieu de {other}.",{chosen:fmt(chosen),other:fmt(other)});
 }
 function recommendationNote(pool,side){
  const s=active.state,source=s.phase==='accept'?'away':'own';
@@ -388,23 +384,54 @@ function recommendationNote(pool,side){
  const own=advice.own||[],away=advice.away||[],comparison=advice.comparison;
  const offer=s.phase==='offer',accept=s.phase==='accept',chosen=accept?away:own;
  if(chosen.length!==(offer?2:1)||chosen.some(i=>!remaining(source).includes(i)))return;
- const ties=advice.equivalentChoices||[];
  const title=s.phase==='def'?TMTI18n.t("Défenseur conseillé : ")+name(active.own[own[0]]):offer?TMTI18n.t("Attaquants conseillés : ")+own.map(i=>name(active.own[i])).join(' + '):TMTI18n.t("Attaquant adverse à retenir : ")+name(active.away[away[0]]);
  const alternative=comparison?.alternativeChoice;
- const altNames=(Array.isArray(alternative)?alternative:alternative==null?[]:[alternative]).map(i=>name(active[source][i])).join(' + ');
- const detail=comparisonText(comparison);
- const [reason,shortReason]=s.phase==='def'?defenderAdviceReason(own[0],alternative):['',''];
- const contextText=s.phase==='def'?'':offer?TMTI18n.t("Contre ")+name(active.away[s.e])+' : '+own.map(i=>score(i,s.e)).join(' / ')+'. ':TMTI18n.t("Contre ")+name(active.own[s.d])+' : '+score(s.d,away[0])+'. ';
- const tieNames=ties.length>1&&!offer?ties.map(i=>name(active[source][i])).join(' / '):'';
- const altText=tieNames?' '+TMTI18n.t("Choix équivalents : ")+tieNames+'.':altNames?TMTI18n.t(" Alternative : ")+altNames+'.':'';
- const box=el('div',null,'p-pool-advice');
- const full=(reason?reason+' ':'')+contextText+(detail||TMTI18n.t("Comparaison chiffrée non fournie par le moteur."))+altText;
- const shortName=p=>{const n=name(p);return Array.from(n).length>20?Array.from(n).slice(0,19).join('')+'…':n;};
- const shortTitle=s.phase==='def'?TMTI18n.t("Défenseur conseillé : ")+shortName(active.own[own[0]]):offer?TMTI18n.t("Attaquants conseillés : ")+own.map(i=>shortName(active.own[i])).join(' + '):TMTI18n.t("Attaquant adverse à retenir : ")+shortName(active.away[away[0]]);
- const shortContext=s.phase==='def'?'':TMTI18n.t("Contre ")+shortName(offer?active.away[s.e]:active.own[s.d])+' : '+(offer?own.map(i=>score(i,s.e)).join(' / '):score(s.d,away[0]))+'. ';
- const shortDetail=detail.replace(TMTI18n.t(" pour la meilleure alternative."),'.').replace(TMTI18n.t(' pts pour la meilleure alternative.'),' pts.');
- const shortAlt=tieNames?' '+TMTI18n.t("Choix équivalents : ")+ties.slice(0,2).map(i=>shortName(active[source][i])).join(' / ')+(ties.length>2?' +'+(ties.length-2):'')+'.':altNames?' '+TMTI18n.t(" Alternative : ")+(Array.isArray(alternative)?alternative:[alternative]).map(i=>shortName(active[source][i])).join(' + ')+'.':'';
- const titleEl=el('strong','✧ '+title),detailEl=el('span',full);titleEl.dataset.r69Full=titleEl.textContent;titleEl.dataset.r69Compact='✧ '+shortTitle;titleEl.title=titleEl.textContent;detailEl.dataset.r69Full=full;detailEl.dataset.r69Compact=(shortReason?shortReason+' ':'')+shortContext+(shortDetail||TMTI18n.t("Comparaison chiffrée non fournie par le moteur."))+shortAlt;titleEl.dataset.r69Essential='✧ '+chosen.map(i=>shortName(active[source][i])).join(' + ');detailEl.dataset.r69Essential=shortReason||shortContext+shortDetail;detailEl.dataset.r71Brief=shortReason||shortDetail||shortContext;detailEl.title=full;detailEl.setAttribute('role','group');detailEl.setAttribute('aria-label',full);box.append(titleEl,detailEl);
+ const targets=offer?[s.e]:accept?[away[0]]:[];
+ const players=accept?[s.d]:own;
+ const opponents=remaining('away');
+ const favourableCount=(player,options)=>options.filter(opponent=>['14-16','17-20'].includes(score(player,opponent))).length;
+ const otherOpponents=opponents.filter(opponent=>!targets.includes(opponent));
+ const abbreviate=player=>{
+  const chars=Array.from(name(player));
+  return chars.length>16?chars.slice(0,8).join('')+'…'+chars.slice(-7).join(''):chars.join('');
+ };
+ const roster=[...active.own,...active.away];
+ const shortName=player=>{
+  const short=abbreviate(player);
+  return roster.some(other=>other!==player&&abbreviate(other)===short)?name(player):short;
+ };
+ const risk=(i,j)=>pairingRisk(active.own[i],active.away[j]);
+ const range=(i,j)=>score(i,j).replace('-', '–')+(risk(i,j)?' (±5)':'');
+ const teamReason=comparisonText(comparison);
+ const selectedCounts=players.map(i=>favourableCount(i,otherOpponents));
+ const alternatives=Array.isArray(alternative)?alternative:[alternative];
+ const kept=accept?null:alternatives.filter(i=>Number.isInteger(i)&&!own.includes(i))
+   .map(i=>({i,count:favourableCount(i,otherOpponents)})).sort((a,b)=>b.count-a.count)[0];
+ const exposedRisk=targets.some(j=>players.some(i=>risk(i,j)));
+ const targetName=label=>label(offer?active.away[s.e]:active.own[s.d]);
+ const lines=label=>{
+  const scores=offer?own.map(i=>label(active.own[i])+' '+range(i,s.e)).join(' · '):accept?range(s.d,away[0]):'';
+  const matchup=scores?advicePhrase("Estimations contre {name} : {scores}.",{name:targetName(label),scores}):'';
+  const options=players.map((i,index)=>label(active.own[i])+' ('+selectedCounts[index]+')').join(' · ');
+  const matrixReason=advicePhrase(targets.length?"Autres duels favorables (14–20 pts) : {players}.":"Duels favorables restants (14–20 pts) : {players}.",{players:options});
+  const reserve=kept&&kept.count>=2&&kept.count>Math.min(...selectedCounts)
+    ?advicePhrase("Garde {name} disponible pour plus tard ({count} duels favorables).",{name:label(active.own[kept.i]),count:kept.count}):'';
+  const veryGood=targets.length&&players.some(i=>score(i,targets[0])==='17-20')?advicePhrase("{range} pts : très bon duel.",{range:'17–20'}):'';
+  const riskNote=exposedRisk?TMTI18n.t("±5 : le score peut varier de 5 points."):'';
+  return [[matchup,veryGood,riskNote].filter(Boolean).join(' '),[matrixReason,reserve].filter(Boolean).join(' '),teamReason].filter(Boolean).join('\n');
+ };
+ const compactTitle=s.phase==='def'?TMTI18n.t("Défenseur conseillé : ")+shortName(active.own[own[0]]):offer?TMTI18n.t("Attaquants conseillés : ")+own.map(i=>shortName(active.own[i])).join(' + '):TMTI18n.t("Attaquant adverse à retenir : ")+shortName(active.away[away[0]]);
+ const box=el('div',null,'p-pool-advice p-inline-recommendation');
+ const titleEl=el('strong','✧ '+title),detailEl=el('span',lines(name));
+ titleEl.dataset.r69Full=titleEl.textContent;
+ titleEl.dataset.r69Compact='✧ '+compactTitle;
+ detailEl.dataset.r69Full=detailEl.textContent;
+ detailEl.dataset.r69Compact=lines(shortName);
+ detailEl.style.setProperty('white-space','pre-line','important');
+ detailEl.style.setProperty('line-height','1.35','important');
+ detailEl.style.display='block';
+ detailEl.style.marginBlockStart='4px';
+ box.append(titleEl,detailEl);
  pool.append(box);
 }
 function selectionProgress(s){
@@ -413,7 +440,7 @@ function selectionProgress(s){
  // In the acceptance phase we choose y, the opponent chooses x.
  const count=Number(us!=null)+Number(them!=null);
  if(count===2)return TMTI18n.t("2/2 · Prêt à valider");
- if(count===0)return '0/2 · '+(defending?TMTI18n.t("Choisis les défenseurs"):TMTI18n.t("Indique les attaquants retenus"));
+ if(count===0)return '0/2 · '+(defending?TMTI18n.t("Choisis le tien, renseigne le défenseur adverse"):TMTI18n.t("Indique les attaquants retenus"));
  return '1/2 · '+(defending?(us==null?TMTI18n.t("Ton défenseur à choisir"):TMTI18n.t("Défenseur adverse à renseigner")):(us==null?TMTI18n.t("Ton choix à indiquer"):TMTI18n.t("Choix adverse à renseigner")));
 }
 function decisionBar(help){
@@ -1531,6 +1558,22 @@ window.addEventListener('online',()=>{if(active?.liveRoom)liveTick(active);});
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&active?.liveRoom)liveTick(active);
 });
+function livePairingOverview(open){
+ ensureLivePreviewStyle();
+ const details=el('details',null,'p-footnote');
+ details.id='livePairingOverview';
+ details.open=open;
+ details.append(el('summary',TMTI18n.t("Voir le fonctionnement du direct")));
+ const sample=liveBack();
+ sample.style.cssText='position:relative;display:grid;width:44px;height:66px;min-height:0;margin-block:6px';
+ details.append(el('p',TMTI18n.t("Chaque équipe choisit ses cartes. Les cartes adverses restent face cachée jusqu’au verrouillage des deux équipes. Une fois ton choix verrouillé, tu ne peux plus revenir en arrière.")),sample);
+ for(const [state,text] of [['ready',"Connecté"],['offline',"Connexion interrompue"],['error',"Erreur de synchronisation"]]){
+   const label=TMTI18n.t(text),row=el('div',null,'p-live-status-row');
+   row.append(livePreviewGlyph(state,label),el('span',label));
+   details.append(row);
+ }
+ return details;
+}
 function liveTeamConnection(){
  const present=!!active.liveSnapshot?.present,wrap=el('span',null,'p-live-team-status');
  const state=active.liveConnectionIssue||(present?'ready':active.liveSnapshot?.joined?'offline':'waiting');
@@ -1688,6 +1731,7 @@ const s=active.state,n=active.n,scroll=dlg.scrollTop,oldWrap=dlg.querySelector('
  const poolOffsets=Array.from(dlg.querySelectorAll('.p-pool .p-cards'),e=>e.scrollLeft);
  const layoutScroll=previousBoard?.querySelector('.p-layout')?.scrollTop||0;
  const centerScroll=previousBoard?.querySelector('.p-center')?.scrollTop||0;
+ const liveOverviewOpen=!!dlg.querySelector('#livePairingOverview')?.open;
  dlg.dataset.phase=s.phase;dlg.replaceChildren();const head=el('div',null,'p-head');head.append(el('h2',inWorkspace()?'TMT Pairing Assistant':TMTI18n.t("Assistant d’appariement")));if(!inWorkspace())head.append(button(TMTI18n.t("Fermer"),close));const headingRow=el('div',null,'p-heading-row');headingRow.append(head,el('p',inWorkspace()?'':TMTI18n.t("Ronde ")+context.r,'p-summary'));const showLive=livePreviewEnabled()&&!livePreviewSpectator();
  const workspace=inWorkspace();
  let toolbar=null;
@@ -1718,7 +1762,13 @@ const s=active.state,n=active.n,scroll=dlg.scrollTop,oldWrap=dlg.querySelector('
  if(localDemo&&!offlineDemoSize&&!adminPreviewRequested&&!livePreviewSpectator()){const guide=el('details',null,'demo-guide p-demo-guide');guide.open=!!guideOpen;guide.append(el('summary',TMTI18n.t("Exemple guidé · Choisir les attaquants")));guide.append(el('p',TMTI18n.t("Charge l’exemple guidé dans Estimations, ou renseigne A1 avec les six valeurs suivantes (dans l’ordre de la liste adverse) : 7-9, 7-9, 14-16, 10, 14-16, 14-16.")));const ol=el('ol');for(const line of [TMTI18n.t("Choisis l’une des trois stratégies. A4 doit être recommandé comme défenseur."),TMTI18n.t("Défenseurs : A4 (Team Alpha) et B2 (Team Beta). Valide."),TMTI18n.t("Attaquants Team Alpha : A5 et A6. Attaquants Team Beta : B1 et B5. Valide."),TMTI18n.t("Retenir B1 contre A4 (0-3) et indiquer que Team Beta retient A6. Compare les deux estimations avant de valider.")])ol.append(el('li',line));guide.append(ol,el('small',TMTI18n.t("Scénario fictif calculé par le moteur, pas une recommandation forcée. Si les estimations ou choix changent, le résultat peut changer.")));dlg.append(guide);}
 
 
- if(toolbar)dlg.append(toolbar);
+ if(toolbar){
+   dlg.append(toolbar);
+   if(showLive&&!realGuestRoute()&&!liveEntry().invite&&active.liveRoom?.seat!==2){
+     dlg.append(el('p',TMTI18n.t("Active l’appariement en direct, puis partage le lien d’invitation avec le capitaine adverse. Le losange du bouton devient vert quand l’adversaire se connecte."),'p-footnote'));
+     dlg.append(livePairingOverview(liveOverviewOpen));
+   }
+ }
  ensureCenteredPoolStyle();
  if(active.liveDemo)ensureLivePreviewStyle();
  const board=el('div',null,'p-board');board.dataset.ownLocked=String(!!active.liveOwnLocked);board.classList.toggle('p-live-editable-matrix',!!active.liveRoom&&!active.liveRoom.guest);board.dataset.size=String(n);board.style.setProperty('--board-roster-count',String(n));dlg.append(board);
@@ -1726,7 +1776,7 @@ const s=active.state,n=active.n,scroll=dlg.scrollTop,oldWrap=dlg.querySelector('
  if(s.phase!=='done'){
    board.classList.add('p-active-board');if(active.hintHeight)board.style.setProperty('--advice-reserve',active.hintHeight+'px');if(previousCardWidth)board.style.setProperty('--card-width',previousCardWidth);if(previousPhoneCard)board.style.setProperty('--phone-card',previousPhoneCard);
    const layout=el('div',null,'p-layout'),center=el('div',null,'p-center');
-   const help=s.phase==='def'?TMTI18n.t("Choisis ton défenseur. Indique celui de l’adversaire après sa révélation."):s.phase==='offer'?TMTI18n.t("Propose tes deux attaquants. Renseigne ceux révélés par l’adversaire."):(n===3?TMTI18n.t("Les attaquants sont imposés. Chaque capitaine retient un attaquant adverse ; les refusés s’affrontent."):TMTI18n.t("Retiens un attaquant adverse. Renseigne le choix réel de l’adversaire."));
+   const help=s.phase==='def'?TMTI18n.t("Choisis ton défenseur, puis renseigne le défenseur choisi par l’adversaire après sa révélation."):s.phase==='offer'?TMTI18n.t("Propose tes deux attaquants, puis renseigne les deux attaquants choisis et révélés par l’adversaire."):(n===3?TMTI18n.t("Les attaquants sont imposés. Chaque capitaine retient un attaquant adverse ; les refusés s’affrontent."):TMTI18n.t("Retiens un attaquant adverse, puis renseigne lequel de tes attaquants l’adversaire a retenu."));
    const bar=decisionBar(help);
    center.append(lane('away'),lane('own'),bar);layout.append(retainedMatrix||matrixPanel(),center);
    const edge=el('div',null,'p-team-edge away');edge.append(el('span',active.awayName));if(livePreviewEnabled()&&active.liveWaiting)edge.append(liveTeamConnection());if(inWorkspace()){const exit=pairingFocusButton();exit.classList.add('p-focus-exit');const mobileHead=el('div',null,'p-mobile-focus-head');const mobileLogo=el('img',null,'p-mobile-focus-logo');mobileLogo.src='./tmt-logo.webp?v=0.14.0-r3';mobileLogo.alt='TMT';mobileLogo.width=28;mobileLogo.height=28;mobileHead.append(mobileLogo,el('span','Team Matchup Tool'));board.append(mobileHead,exit);}

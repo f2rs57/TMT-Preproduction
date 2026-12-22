@@ -488,7 +488,7 @@ function getTarget(i){switch(i){
  case 17:return group('results',q('.p-results'),[],[q('.p-results summary')]);
  case 18:return group('book',$('a16Guide')?.open?$('a16Guide'):$('a16GuideButton'),[],[$('a16GuideButton')]);
  case 22:return group('pairing-log',q('#pairingDialog .p-pairing-history summary'),[],[q('#pairingDialog .p-results summary')]);
- case 23:return group('live-pairing-toggle',q('#livePairingPreviewToggle'));
+ case 23:return group('live-pairing-toggle',q('#livePairingPreviewToggle'),[q('#livePairingOverview')]);
 
  }}
 function normalize(v){return v?.els?v:group('flash',v);}
@@ -569,6 +569,10 @@ function go(i){
   const tab=i===2?'round':i>=3&&i<=6?'estimates':i===7||i===20||i===21?'summary':'pairing';
   if(document.body.dataset.workspaceView!==tab)selectWorkspaceTab(tab);
  }
+ if(i===23)requestAnimationFrame(()=>{
+  const overview=$('livePairingOverview');
+  if(idx===23&&overview)overview.open=true;
+ });
  if(i===8)document.body.classList.add('a28-strategy-step');
  if(i===9)focusWasActive=focused();
  if(i===18){selectWorkspaceTab('summary');requestAnimationFrame(()=>{if(idx===18&&!$('a16Guide')?.open)window.TMTGuide?.openForTour();});}
