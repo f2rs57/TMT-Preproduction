@@ -125,7 +125,7 @@
   if(!expected)return;
   if(expected!==installed){inform(options,detail(5));return;}
   const text=reloaded[document.documentElement.lang.split('-')[0]]||reloaded.en;
-  inform(options,text+' '+installedVersion+'.');
+  if(feedback){feedback.textContent=text+' '+installedVersion+'.';feedback.hidden=false;}
  }
  async function check({manual=false,force=false,forceLoginReload=false,options=config}={}){
   const report=(text,result='blocked')=>{if(manual)inform(options,text);return result;};
