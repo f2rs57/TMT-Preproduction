@@ -575,6 +575,7 @@ function go(i){
  }
  if(i===25)selectWorkspaceTab('team');
  if(i===27)selectWorkspaceTab('estimates');
+ if((i>=3&&i<=6)||i===27)setOwnEstimatesOpen(true);
  if(i===23)requestAnimationFrame(()=>{
   const overview=$('livePairingOverview');
   if(idx===23&&overview)overview.open=true;

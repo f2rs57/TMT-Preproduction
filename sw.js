@@ -67,3 +67,5 @@ self.addEventListener('message',e=>{
 // Refresh team estimates and profile selection.
 
 // Refresh estimate progress bars.
+
+// Refresh collapsible estimate sections.
