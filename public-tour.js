@@ -25,7 +25,7 @@ const steps=[
 [['Consulte le résultat','Review the results','Ergebnis prüfen','Consulta il risultato','Consulta el resultado','Sprawdź wynik'],['Lis les matchs confirmés et le total prévisionnel de l’équipe.','Review the confirmed matchups and estimated team total.','Prüfe bestätigte Paarungen und die geschätzte Teamsumme.','Leggi gli abbinamenti confermati e il totale stimato.','Revisa los cruces confirmados y el total estimado del equipo.','Sprawdź potwierdzone pary i przewidywaną sumę drużyny.']],
 [['Continue avec le livre','Keep track with the book','Mit dem Buch fortfahren','Prosegui con il libro','Continúa con el libro','Kontynuuj z książką'],['Le livre indique ta progression. Clique sur l’étape en cours pour éclairer la zone à renseigner pendant cinq secondes.','The book tracks your progress. Select the current step to highlight the area where you need to act for five seconds.','Das Buch zeigt deinen Fortschritt. Wähle den aktuellen Schritt, um den Bereich fünf Sekunden hervorzuheben.','Il libro mostra i progressi. Seleziona il passo corrente per evidenziare l’area per cinque secondi.','El libro muestra tu progreso. Selecciona el paso actual para iluminar la zona durante cinco segundos.','Książka pokazuje postęp. Wybierz bieżący krok, aby podświetlić obszar na pięć sekund.']]
 ];
-const stepOrder=playerDemo?[26,27]:[0,1,24,25,2,3,4,5,6,7,20,21,8,9,10,19,11,14,28,12,13,15,16,17,18,22,23];
+const stepOrder=playerDemo?[26,27]:[0,1,24,25,2,3,4,5,6,7,20,21,8,9,10,19,11,14,28,12,13,15,16,17,22,23,18];
 const pairingGuideStep=i=>(i>=10&&i<=17)||i===19||i===28;
 const boardGuideStep=i=>(i>=10&&i<=16)||i===19||i===28;
 const matrixGuideStep=i=>i===16||i===19;
@@ -365,7 +365,7 @@ let idx=-1,flashTimer=0,fadeTimer=0,frame=0,lastPhase='',targetFn=null,flashMode
 // A32: a guided launch is a one-shot navigation instruction, not a stored preference.
 let guidedLaunch=false;
 if(!adminPreviewRequested&&(dynamicDemo||localDemo)&&params.get('tour')==='1'){try{const u=new URL(location.href),p=new URLSearchParams(u.hash.slice(1));p.delete('tour');u.hash=p.toString();history.replaceState(history.state,'',u);guidedLaunch=true;}catch{/* A manual restart remains available. */}}
-function stop(mark=false,keepReserve=false){if(!keepReserve)window.PairingUI?.setGuideReserve(0);document.body.classList.remove('a28-strategy-step');document.body.style.removeProperty('--a28-strategy-room');strategyRoom=0;idx=-1;targetFn=null;flashMode=false;placementRetry=false;clearTimeout(flashTimer);clearTimeout(fadeTimer);cancelAnimationFrame(frame);frame=0;hideLayer();tip.hidden=true;lastTargetKey=lastGeometry='';scrollGraceUntil=0;enterPending=false;layer.classList.remove('a28-fade','a58-enter');}
+function stop(mark=false,keepReserve=false){if(!keepReserve)window.PairingUI?.setGuideReserve(0);document.body.classList.remove('a28-strategy-step','a28-live-step');document.body.style.removeProperty('--a28-strategy-room');strategyRoom=0;idx=-1;targetFn=null;flashMode=false;placementRetry=false;clearTimeout(flashTimer);clearTimeout(fadeTimer);cancelAnimationFrame(frame);frame=0;hideLayer();tip.hidden=true;lastTargetKey=lastGeometry='';scrollGraceUntil=0;enterPending=false;layer.classList.remove('a28-fade','a58-enter');}
 
 function visible(e){if(e?.parts)return e.parts.some(visible);return !!(e&&e.isConnected&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');}
 function hideLayer(){layer.style.visibility='hidden';if(layer.matches(':popover-open'))layer.hidePopover();layer.hidden=true;if(layer.parentNode!==document.body)document.body.append(layer);layer.removeAttribute('popover');}
@@ -589,10 +589,12 @@ function go(i){
  if(i===25)selectWorkspaceTab('team');
  if(i===27)selectWorkspaceTab('estimates');
  if((i>=3&&i<=6)||i===27)setOwnEstimatesOpen(true);
- if(i===23)requestAnimationFrame(()=>{
+ if(i===23){
+  document.body.classList.add('a28-live-step');
+  if(focused())window.PairingUI?.exitFocus();
   const overview=$('livePairingOverview');
-  if(idx===23&&overview)overview.open=true;
- });
+  if(overview)overview.open=true;
+ }
  if(i===8)document.body.classList.add('a28-strategy-step');
  if(i===9)focusWasActive=focused();
  if(i===18){selectWorkspaceTab('summary');requestAnimationFrame(()=>{if(idx===18&&!$('a16Guide')?.open)window.TMTGuide?.openForTour();});}
@@ -603,7 +605,7 @@ function go(i){
  }
  kicker.textContent=t('tour').toUpperCase()+' · '+stepNumber(idx)+' / '+stepOrder.length;
  h.textContent=tr(steps[idx][0]);copy.textContent=tr(steps[idx][1]);meter.value=stepNumber(idx);
- back.disabled=idx===0||idx===24||idx===25||idx===26||idx===27;next.textContent=t(idx===23||idx===27?'finish':idx===1?'launch':'next');syncNext();
+ back.disabled=idx===0||idx===24||idx===25||idx===26||idx===27;next.textContent=t(idx===18||idx===27?'finish':idx===1?'launch':'next');syncNext();
  tip.hidden=false;layer.style.visibility='hidden';layer.classList.remove('a28-fade');
  scrollTarget();
 }
@@ -611,7 +613,7 @@ function advance(){
  if(next.disabled)return;
  if(idx===0){if(!selected){copy.textContent=t('choose');return;}go(1);}
  else if(idx===1){launch.click();}
- else if(idx===23||idx===27){stop(true);}
+ else if(idx===18||idx===27){stop(true);}
  else if(idx===28||idx===12||idx===15){return;}
  else if(idx===8&&!visible(q('.p-center'))&&$('pairingDialog').dataset.phase!=='done'){copy.textContent=t('unavailable');}
  else if(idx===8&&$('pairingDialog').dataset.phase==='done'){go(17);}

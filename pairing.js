@@ -254,6 +254,7 @@ function fitDecisionAdvice(board){
  if(title?.dataset.r69Full)title.textContent=title.dataset.r69Full;
  if(help)help.style.removeProperty('display');
  hints.removeAttribute('aria-label');
+ if(phoneLayout()&&document.body.classList.contains('workspace-focused'))return;
  const fit=()=>hints.scrollHeight<=hints.clientHeight+1&&hints.scrollWidth<=hints.clientWidth+1;
  if(fit())return;
  if(detail?.dataset.r69Compact)detail.textContent=detail.dataset.r69Compact;
@@ -1605,17 +1606,24 @@ window.addEventListener('online',()=>{if(active?.liveRoom)liveTick(active);});
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&active?.liveRoom)liveTick(active);
 });
-function livePairingOverview(open){
+function livePairingOverview(){
  ensureLivePreviewStyle();
  const details=el('details',null,'p-footnote');
  details.id='livePairingOverview';
- details.open=open;
+ details.open=true;
  details.append(el('summary',TMTI18n.t("Voir le fonctionnement du direct")));
  const sample=liveBack();
  sample.style.cssText='position:relative;display:grid;width:44px;height:66px;min-height:0;margin-block:6px';
  details.append(el('p',TMTI18n.t("Chaque équipe choisit ses cartes. Les cartes adverses restent face cachée jusqu’au verrouillage des deux équipes. Une fois ton choix verrouillé, tu ne peux plus revenir en arrière.")),sample);
- for(const [state,text] of [['ready',"Connecté"],['offline',"Connexion interrompue"],['error',"Erreur de synchronisation"]]){
-   const label=TMTI18n.t(text),row=el('div',null,'p-live-status-row');
+ const languages=['fr','en','de','it','es','pl'];
+ const index=languages.indexOf(TMTI18n.lang);
+ const statuses=[
+  ['ready',['Connecté','Connected','Verbunden','Connesso','Conectado','Połączono']],
+  ['offline',['Connexion interrompue','Connection interrupted','Verbindung unterbrochen','Connessione interrotta','Conexión interrumpida','Połączenie przerwane']],
+  ['error',['Erreur de synchronisation','Synchronization error','Synchronisierungsfehler','Errore di sincronizzazione','Error de sincronización','Błąd synchronizacji']]
+ ];
+ for(const [state,labels] of statuses){
+   const label=labels[index]??labels[1],row=el('div',null,'p-live-status-row');
    row.append(livePreviewGlyph(state,label),el('span',label));
    details.append(row);
  }
@@ -1778,7 +1786,6 @@ const s=active.state,n=active.n,scroll=dlg.scrollTop,oldWrap=dlg.querySelector('
  const poolOffsets=Array.from(dlg.querySelectorAll('.p-pool .p-cards'),e=>e.scrollLeft);
  const layoutScroll=previousBoard?.querySelector('.p-layout')?.scrollTop||0;
  const centerScroll=previousBoard?.querySelector('.p-center')?.scrollTop||0;
- const liveOverviewOpen=!!dlg.querySelector('#livePairingOverview')?.open;
  dlg.dataset.phase=s.phase;dlg.replaceChildren();const head=el('div',null,'p-head');head.append(el('h2',inWorkspace()?'TMT Pairing Assistant':TMTI18n.t("Assistant d’appariement")));if(!inWorkspace())head.append(button(TMTI18n.t("Fermer"),close));const headingRow=el('div',null,'p-heading-row');headingRow.append(head,el('p',inWorkspace()?'':TMTI18n.t("Ronde ")+context.r,'p-summary'));const showLive=livePreviewEnabled()&&!livePreviewSpectator();
  const workspace=inWorkspace();
  let toolbar=null;
@@ -1813,7 +1820,7 @@ const s=active.state,n=active.n,scroll=dlg.scrollTop,oldWrap=dlg.querySelector('
    dlg.append(toolbar);
    if(showLive&&!realGuestRoute()&&!liveEntry().invite&&active.liveRoom?.seat!==2){
      dlg.append(el('p',TMTI18n.t("Active l’appariement en direct, puis partage le lien d’invitation avec le capitaine adverse. Le losange du bouton devient vert quand l’adversaire se connecte."),'p-footnote'));
-     dlg.append(livePairingOverview(liveOverviewOpen));
+     dlg.append(livePairingOverview());
    }
  }
  ensureCenteredPoolStyle();
