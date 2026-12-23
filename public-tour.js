@@ -207,26 +207,14 @@ function pvStrategy(){
  return shell;
 }
 function pvPairing(){
- const board=pv('div','tmt-static-pairing');
- const card=(player,suggested=false)=>{
-  const item=pv('div','tmt-static-pairing-card'+(suggested?' suggested':''));
-  item.append(pv('strong','',player.nickname||player.name),iconFor(player),pv('small','',factionLabel(player.faction)));
-  return item;
- };
- const pool=(players,side)=>{
-  const row=pv('div','tmt-static-pairing-pool '+side);
-  for(const player of players)row.append(card(player));
-  return row;
- };
- const lane=(defender,attackers,side)=>{
-  const row=pv('div','tmt-static-pairing-lane '+side),defence=pv('div','tmt-static-pairing-role'),attack=pv('div','tmt-static-pairing-role');
-  defence.append(pv('strong','',TMTI18n.t('Défenseur')),card(defender));
-  attack.append(pv('strong','',TMTI18n.t('Attaquants')),card(attackers[0],side==='own'),card(attackers[1]));
-  row.append(defence,pv('span','',TMTI18n.t('contre')),attack);
-  return row;
- };
- board.append(pool(previewAway.slice(3),'away'),lane(previewOwn[0],previewAway.slice(1,3),'away'),lane(previewAway[0],previewOwn.slice(1,3),'own'),pool(previewOwn.slice(3),'own'));
- return board;
+ const image=pv('img','tmt-pairing-screenshot');
+ image.alt=ht('pairing')+' · '+ht('htmlPreview');
+ image.width=1080;
+ image.height=742;
+ image.decoding='async';
+ const lang=['fr','en','de','it','es','pl'].includes(TMTI18n.lang)?TMTI18n.lang:'en';
+ image.src='./pairing-board-'+lang+'.webp';
+ return image;
 }
 let previewDialog=null,previewZoomStage=null,previewHeading=null,previewFocus=null;
 function fitPreview(stage){
