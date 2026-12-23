@@ -207,14 +207,12 @@ function pvStrategy(){
  return shell;
 }
 function pvPairing(){
- const image=pv('img','tmt-pairing-screenshot');
- image.alt=ht('pairing')+' · '+ht('htmlPreview');
- image.width=1080;
- image.height=742;
- image.decoding='async';
- const lang=['fr','en','de','it','es','pl'].includes(TMTI18n.lang)?TMTI18n.lang:'en';
- image.src='./pairing-board-'+lang+'.webp';
- return image;
+ if(!navigator.onLine)return pvOfflineNotice('pairing');
+ const frame=pv('iframe','a35-real-pairing');
+ frame.title=ht('pairing')+' · '+ht('htmlPreview');
+ frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('referrerpolicy','no-referrer');frame.setAttribute('loading','lazy');frame.setAttribute('tabindex','-1');frame.setAttribute('aria-hidden','true');
+ stagePreviewFrame(frame,'./pairing-preview.html?v='+encodeURIComponent(document.querySelector('meta[name="tmt-release"]')?.content||'')+'&lang='+encodeURIComponent(TMTI18n.lang),true);
+ return frame;
 }
 let previewDialog=null,previewZoomStage=null,previewHeading=null,previewFocus=null;
 function fitPreview(stage){
@@ -246,10 +244,10 @@ function refitPreviews(){if(previewFitFrame)return;previewFitFrame=requestAnimat
 window.addEventListener('resize',refitPreviews);
 if(geckoPreviewLayout){window.addEventListener('load',refitPreviews,{once:true});document.fonts?.ready.then(refitPreviews);window.visualViewport?.addEventListener('resize',refitPreviews);}
 function refreshPreviewConnectivity(){
- for(const canvas of document.querySelectorAll('.a34-canvas.a41-strategy-canvas')){
+ for(const canvas of document.querySelectorAll('.a34-canvas.a35-pairing-canvas,.a34-canvas.a41-strategy-canvas')){
   const offline=!!canvas.querySelector('.a34-offline-preview');
   if(offline===!navigator.onLine)continue;
-  canvas.replaceChildren(pvStrategy());
+  canvas.replaceChildren(canvas.classList.contains('a35-pairing-canvas')?pvPairing():pvStrategy());
  }
 }
 window.addEventListener('online',refreshPreviewConnectivity);
