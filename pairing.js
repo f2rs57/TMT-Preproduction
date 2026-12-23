@@ -147,9 +147,14 @@ function updateAdvice(forceRender=false){if(!active||!isOpen())return;if(active.
  mainThread();}
 
 function button(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;}
-function poolCardPosition(side,index){
- return dlg.querySelector('.p-pool.'+side+' [data-pairing-index="'+index+'"]')?.getBoundingClientRect();
+function poolCard(side,index){
+ return dlg.querySelector('.p-pool.'+side+' [data-pairing-index="'+index+'"]');
 }
+function poolCardPosition(side,index){return poolCard(side,index)?.getBoundingClientRect();}
+function placedCard(side,index){
+ return dlg.querySelector('.p-lane [data-pairing-side="'+side+'"][data-pairing-index="'+index+'"]');
+}
+function livePlacementSlot(slot){return dlg.querySelector('[data-live-slot="'+slot+'"].p-live-back');}
 const cardLift=7;
 function animateCardPlacement(source,target){
  if(!source?.width||!source.height||!target?.animate||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -175,6 +180,9 @@ function livePlacementTargets(snapshot,previous){
  const moves=snapshot.selected.flatMap((id,i)=>previous.selected.includes(id)?[]:[
   {position:poolCardPosition('own',id),slot:'own:'+role(i)}
  ]);
+ previous.selected.forEach((id,i)=>{
+  if(!snapshot.selected.includes(id))moves.push({position:livePlacementSlot('own:'+role(i))?.getBoundingClientRect(),returnIndex:id});
+ });
  const backs=[...dlg.querySelectorAll('.p-pool.away .p-live-back')];
  const from=previous.otherPlaced??(previous.otherLocked?(previous.phase==='def'?1:2):0);
  const to=snapshot.otherPlaced??(snapshot.otherLocked?(snapshot.phase==='def'?1:2):0);
@@ -182,17 +190,27 @@ function livePlacementTargets(snapshot,previous){
  for(let i=from;i<to;i++)moves.push({
   position:backs[backs.length-1-(i-from)]?.getBoundingClientRect(),slot:'away:'+role(i)
  });
+ for(let i=to;i<from;i++)moves.push({
+  position:livePlacementSlot('away:'+role(i))?.getBoundingClientRect(),returnBack:i-to
+ });
  return moves;
 }
 function playLivePlacements(moves){
- for(const {position,slot} of moves)animateCardPlacement(position,dlg.querySelector('[data-live-slot="'+slot+'"].p-live-back'));
+ const backs=[...dlg.querySelectorAll('.p-pool.away .p-live-back')];
+ for(const {position,slot,returnIndex,returnBack} of moves){
+  const target=slot?livePlacementSlot(slot):returnIndex!=null?poolCard('own',returnIndex):backs[backs.length-1-returnBack];
+  animateCardPlacement(position,target);
+ }
 }
-function select(side,i){if(matrixHolding)return;const s=active.state,mine=side==='own';if(active.liveDemo&&(active.liveOwnLocked||active.liveRevealing||(s.phase==='accept'?mine:!mine)))return;if(!eligible(side,i))return;if(active.liveRoom){selectLiveCard(i);return;}const position=s.phase==='def'||s.phase==='offer'?poolCardPosition(side,i):null;let selected=false;
+function select(side,i){if(matrixHolding)return;const s=active.state,mine=side==='own';if(active.liveDemo&&(active.liveOwnLocked||active.liveRevealing||(s.phase==='accept'?mine:!mine)))return;if(!eligible(side,i))return;if(active.liveRoom){selectLiveCard(i);return;}const placements=()=>s.phase==='def'?[mine?s.d:s.e].filter(id=>id!=null):s.phase==='offer'?(mine?s.ours:s.theirs):[];
+ const before=new Map(placements().map(id=>[id,placedCard(side,id)?.getBoundingClientRect()]));
+ const position=s.phase==='def'||s.phase==='offer'?poolCardPosition(side,i):null;let selected=false;
  if(s.phase==='def'){const k=mine?'d':'e';s[k]=s[k]===i?null:i;selected=s[k]===i;}
  else if(s.phase==='offer'){const arr=mine?s.ours:s.theirs;const k=arr.indexOf(i);if(k>=0)arr.splice(k,1);else if(arr.length<2){arr.push(i);selected=true;}}
  else if(s.phase==='accept'){const k=mine?'x':'y';s[k]=s[k]===i?null:i;selected=s[k]===i;}
  clearSelectionToast();if(selected)notifySelection(side,i);persist();render(true);
- if(selected&&position)animateCardPlacement(position,dlg.querySelector('.p-lane [data-pairing-side="'+side+'"][data-pairing-index="'+i+'"]'));
+ if(selected&&position)animateCardPlacement(position,placedCard(side,i));
+ for(const [id,origin] of before)if(!placements().includes(id))animateCardPlacement(origin,poolCard(side,id));
 }
 function liveChoicesAvailable(room){
  return !!(room.liveServerReady&&room.liveSnapshot?.joined&&!room.liveConnectionIssue);
