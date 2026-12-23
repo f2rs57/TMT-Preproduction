@@ -147,11 +147,47 @@ function updateAdvice(forceRender=false){if(!active||!isOpen())return;if(active.
  mainThread();}
 
 function button(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;}
-function select(side,i){if(matrixHolding)return;const s=active.state,mine=side==='own';if(active.liveDemo&&(active.liveOwnLocked||active.liveRevealing||(s.phase==='accept'?mine:!mine)))return;if(!eligible(side,i))return;if(active.liveRoom){selectLiveCard(i);return;}let selected=false;
+function poolCardPosition(side,index){
+ return dlg.querySelector('.p-pool.'+side+' [data-pairing-index="'+index+'"]')?.getBoundingClientRect();
+}
+function animateCardPlacement(source,target){
+ if(!source?.width||!source.height||!target?.animate||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const end=target.getBoundingClientRect();
+ if(!end.width||!end.height)return;
+ // The fullscreen board can be scaled. Convert viewport distances into card coordinates.
+ const x=(source.left+source.width/2-end.left-end.width/2)*target.offsetWidth/end.width;
+ const y=(source.top+source.height/2-end.top-end.height/2)*target.offsetHeight/end.height;
+ const startScaleX=source.width/end.width,startScaleY=source.height/end.height;
+ target.animate([
+  {transform:`translate(${x}px,${y}px) scale(${startScaleX},${startScaleY})`,zIndex:12},
+  {transform:'translate(0,0) scale(1)',zIndex:12}
+ ],{duration:280,easing:'cubic-bezier(.2,.8,.25,1)'});
+}
+function livePlacementTargets(snapshot,previous){
+ if(!previous||snapshot.step!==previous.step||snapshot.phase!==previous.phase||!['def','offer'].includes(snapshot.phase)||!isOpen()||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return [];
+ const role=i=>snapshot.phase==='def'?'def':String(i);
+ const moves=snapshot.selected.flatMap((id,i)=>previous.selected.includes(id)?[]:[
+  {position:poolCardPosition('own',id),slot:'own:'+role(i)}
+ ]);
+ const backs=[...dlg.querySelectorAll('.p-pool.away .p-live-back')];
+ const from=previous.otherPlaced??(previous.otherLocked?(previous.phase==='def'?1:2):0);
+ const to=snapshot.otherPlaced??(snapshot.otherLocked?(snapshot.phase==='def'?1:2):0);
+ // The server exposes a count only. Animate anonymous backs without looking up identities.
+ for(let i=from;i<to;i++)moves.push({
+  position:backs[backs.length-1-(i-from)]?.getBoundingClientRect(),slot:'away:'+role(i)
+ });
+ return moves;
+}
+function playLivePlacements(moves){
+ for(const {position,slot} of moves)animateCardPlacement(position,dlg.querySelector('[data-live-slot="'+slot+'"].p-live-back'));
+}
+function select(side,i){if(matrixHolding)return;const s=active.state,mine=side==='own';if(active.liveDemo&&(active.liveOwnLocked||active.liveRevealing||(s.phase==='accept'?mine:!mine)))return;if(!eligible(side,i))return;if(active.liveRoom){selectLiveCard(i);return;}const position=s.phase==='def'||s.phase==='offer'?poolCardPosition(side,i):null;let selected=false;
  if(s.phase==='def'){const k=mine?'d':'e';s[k]=s[k]===i?null:i;selected=s[k]===i;}
  else if(s.phase==='offer'){const arr=mine?s.ours:s.theirs;const k=arr.indexOf(i);if(k>=0)arr.splice(k,1);else if(arr.length<2){arr.push(i);selected=true;}}
  else if(s.phase==='accept'){const k=mine?'x':'y';s[k]=s[k]===i?null:i;selected=s[k]===i;}
- clearSelectionToast();if(selected)notifySelection(side,i);persist();render(true);}
+ clearSelectionToast();if(selected)notifySelection(side,i);persist();render(true);
+ if(selected&&position)animateCardPlacement(position,dlg.querySelector('.p-lane [data-pairing-side="'+side+'"][data-pairing-index="'+i+'"]'));
+}
 function liveChoicesAvailable(room){
  return !!(room.liveServerReady&&room.liveSnapshot?.joined&&!room.liveConnectionIssue);
 }
@@ -1197,6 +1233,7 @@ async function sendLiveAction(op,selection=null,feedbackCard=null){
  const room=active;
  if(!room?.liveRoom||room.liveUnavailable||room.liveBusy||room.liveRevealing||(op==='read'&&room.livePolling))return;
  const polling=op==='read';
+ let placements=[];
  const generation=room.liveGeneration??0,credentials=room.liveRoom;
  if(polling)room.livePolling=true;
  else{room.liveBusy=true;room.liveGeneration=generation+1;}
@@ -1215,7 +1252,10 @@ async function sendLiveAction(op,selection=null,feedbackCard=null){
   delete snapshot.invite;
   const changed=inviteChanged||room.liveError||JSON.stringify(snapshot)!==JSON.stringify(room.liveSnapshot);
   room.liveError='';room.liveConnectionIssue=null;
-  if(changed)await applyLiveSnapshot(room,snapshot);
+  if(changed){
+   placements=livePlacementTargets(snapshot,room.liveSnapshot);
+   await applyLiveSnapshot(room,snapshot);
+  }
   if(active===room&&room.liveRoom===credentials&&feedbackCard!=null&&snapshot.selected.includes(feedbackCard))notifySelection('own',feedbackCard);
  }catch(error){
   if(active===room&&room.liveRoom===credentials&&(!polling||(!room.liveBusy&&(room.liveGeneration??0)===generation))){
@@ -1232,6 +1272,7 @@ async function sendLiveAction(op,selection=null,feedbackCard=null){
  }finally{
   if(polling)room.livePolling=false;
   else{room.liveBusy=false;if(active===room&&!room.liveRevealing)render();}
+  if(active===room&&room.liveRoom===credentials&&!room.liveRevealing)playLivePlacements(placements);
  }
 }
 async function animateLiveReveal(room,reveal){
