@@ -156,7 +156,7 @@ function placedCard(side,index){
 }
 function livePlacementSlot(slot){return dlg.querySelector('[data-live-slot="'+slot+'"].p-live-back');}
 const cardLift=7;
-const cardReturnDuration=480;
+const cardTravelDuration=380;
 function animateCardPlacement(source,target,{returning=false}={}){
 
  if(!source?.width||!source.height||!target?.animate||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -169,9 +169,9 @@ function animateCardPlacement(source,target,{returning=false}={}){
  const startTransform=`translate(${x}px,${y}px) scale(${startScaleX},${startScaleY})`;
  if(returning){
   target.animate([
-   {transform:startTransform,zIndex:12},
-   {transform:'translate(0,0) scale(1)',zIndex:12}
-  ],{duration:cardReturnDuration,easing:'ease-in-out'});
+   {transform:startTransform,zIndex:11},
+   {transform:'translate(0,0) scale(1)',zIndex:11}
+  ],{duration:cardTravelDuration,easing:'ease-in-out'});
   return;
  }
  const lift=cardLift;
@@ -182,7 +182,7 @@ function animateCardPlacement(source,target,{returning=false}={}){
   {offset:.22,transform:`translate(${x}px,${y-lift}px) scale(${startScaleX*1.06},${startScaleY*1.06})`,boxShadow:shadow,zIndex:12,easing:'cubic-bezier(.25,.65,.3,1)'},
   {offset:.82,transform:`translateY(${-lift}px) scale(1.05)`,boxShadow:shadow,zIndex:12,easing:'ease-in'},
   {offset:1,transform:'translateY(0) scale(1)',boxShadow:baseShadow,zIndex:12}
- ],{duration:380});
+ ],{duration:cardTravelDuration});
 }
 function livePlacementTargets(snapshot,previous){
  if(!previous||snapshot.step!==previous.step||snapshot.phase!==previous.phase||!['def','offer'].includes(snapshot.phase)||!isOpen()||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return [];
