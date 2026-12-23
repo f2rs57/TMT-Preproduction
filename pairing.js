@@ -150,6 +150,7 @@ function button(text,fn,cls){const b=el('button',text,cls);b.type='button';b.onc
 function poolCardPosition(side,index){
  return dlg.querySelector('.p-pool.'+side+' [data-pairing-index="'+index+'"]')?.getBoundingClientRect();
 }
+const cardLift=7;
 function animateCardPlacement(source,target){
  if(!source?.width||!source.height||!target?.animate||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const end=target.getBoundingClientRect();
@@ -158,13 +159,13 @@ function animateCardPlacement(source,target){
  const x=(source.left+source.width/2-end.left-end.width/2)*target.offsetWidth/end.width;
  const y=(source.top+source.height/2-end.top-end.height/2)*target.offsetHeight/end.height;
  const startScaleX=source.width/end.width,startScaleY=source.height/end.height;
- const lift=10*target.offsetHeight/end.height;
+ const lift=cardLift;
  const baseShadow=getComputedStyle(target).boxShadow;
  const shadow=baseShadow==='none'?'0 8px 14px #20160f66':baseShadow+', 0 8px 14px #20160f66';
  target.animate([
   {offset:0,transform:`translate(${x}px,${y}px) scale(${startScaleX},${startScaleY})`,boxShadow:baseShadow,zIndex:12,easing:'ease-out'},
   {offset:.22,transform:`translate(${x}px,${y-lift}px) scale(${startScaleX*1.06},${startScaleY*1.06})`,boxShadow:shadow,zIndex:12,easing:'cubic-bezier(.25,.65,.3,1)'},
-  {offset:.82,transform:`translateY(${-lift*.65}px) scale(1.05)`,boxShadow:shadow,zIndex:12,easing:'ease-in'},
+  {offset:.82,transform:`translateY(${-lift}px) scale(1.05)`,boxShadow:shadow,zIndex:12,easing:'ease-in'},
   {offset:1,transform:'translateY(0) scale(1)',boxShadow:baseShadow,zIndex:12}
  ],{duration:380});
 }
@@ -1299,7 +1300,7 @@ async function animateLiveReveal(room,reveal){
  if(!targets.length||typeof targets[0].back.animate!=='function')return;
  await Promise.allSettled(targets.map(({back})=>back.animate([
   {transform:'perspective(500px) translateY(0) rotateY(0deg)'},
-  {transform:'perspective(500px) translateY(-7px) rotateY(90deg)',boxShadow:'0 9px 10px #20160f66'}
+  {transform:'perspective(500px) translateY(-'+cardLift+'px) rotateY(90deg)',boxShadow:'0 9px 10px #20160f66'}
  ],{duration:190,easing:'ease-in',fill:'forwards'}).finished));
  if(active!==room||room.liveRoom!==credentials)return;
  const faces=targets.map(({back,side,index,slotClass})=>{
@@ -1309,7 +1310,7 @@ async function animateLiveReveal(room,reveal){
  const board=dlg.querySelector('.p-active-board');
  if(board)spacePoolNames(board);
  await Promise.allSettled(faces.map(face=>face.animate([
-   {transform:'perspective(500px) translateY(-7px) rotateY(-90deg)',boxShadow:'0 9px 10px #20160f66'},
+   {transform:'perspective(500px) translateY(-'+cardLift+'px) rotateY(-90deg)',boxShadow:'0 9px 10px #20160f66'},
    {transform:'perspective(500px) translateY(0) rotateY(0deg)'}
   ],{duration:210,easing:'ease-out'}).finished));
 }
