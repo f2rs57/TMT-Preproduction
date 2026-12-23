@@ -213,11 +213,14 @@ function playLivePlacements(moves){
   animateCardPlacement(position,target,{returning});
  }
 }
+function nextOfferedCards(cards,index){
+ return cards.includes(index)?cards.filter(card=>card!==index):[...cards.slice(0,1),index];
+}
 function select(side,i){if(matrixHolding)return;const s=active.state,mine=side==='own';if(active.liveDemo&&(active.liveOwnLocked||active.liveRevealing||(s.phase==='accept'?mine:!mine)))return;if(!eligible(side,i))return;if(active.liveRoom){selectLiveCard(i);return;}const placements=()=>s.phase==='def'?[mine?s.d:s.e].filter(id=>id!=null):s.phase==='offer'?(mine?s.ours:s.theirs):[];
  const before=new Map(placements().map(id=>[id,placedCard(side,id)?.getBoundingClientRect()]));
  const position=s.phase==='def'||s.phase==='offer'?poolCardPosition(side,i):null;let selected=false;
  if(s.phase==='def'){const k=mine?'d':'e';s[k]=s[k]===i?null:i;selected=s[k]===i;}
- else if(s.phase==='offer'){const arr=mine?s.ours:s.theirs;const k=arr.indexOf(i);if(k>=0)arr.splice(k,1);else if(arr.length<2){arr.push(i);selected=true;}}
+ else if(s.phase==='offer'){const key=mine?'ours':'theirs';s[key]=nextOfferedCards(s[key],i);selected=s[key].includes(i);}
  else if(s.phase==='accept'){const k=mine?'x':'y';s[k]=s[k]===i?null:i;selected=s[k]===i;}
  clearSelectionToast();if(selected)notifySelection(side,i);persist();render(true);
  const removed=[...before].filter(([id])=>!placements().includes(id));
@@ -227,7 +230,7 @@ function select(side,i){if(matrixHolding)return;const s=active.state,mine=side==
 function liveChoicesAvailable(room){
  return !!(room.liveServerReady&&room.liveSnapshot?.joined&&!room.liveConnectionIssue);
 }
-function eligible(side,i){const s=active.state,mine=side==='own';if(!remaining(side).includes(i))return false;if(active.liveDemo&&(active.liveOwnLocked||active.liveRevealing||active.liveBusy||!liveChoicesAvailable(active)||(s.phase==='accept'?mine:!mine)))return false;if(s.phase==='def')return true;if(s.phase==='offer')return i!==(mine?s.d:s.e)&&(active.liveDemo||(mine?s.ours:s.theirs).length<2||(mine?s.ours:s.theirs).includes(i));if(s.phase==='accept')return (mine?s.ours:s.theirs).includes(i);return false;}
+function eligible(side,i){const s=active.state,mine=side==='own';if(!remaining(side).includes(i))return false;if(active.liveDemo&&(active.liveOwnLocked||active.liveRevealing||active.liveBusy||!liveChoicesAvailable(active)||(s.phase==='accept'?mine:!mine)))return false;if(s.phase==='def')return true;if(s.phase==='offer')return i!==(mine?s.d:s.e);if(s.phase==='accept')return (mine?s.ours:s.theirs).includes(i);return false;}
 function isRecommended(side,i){const a=currentAdvice(),phase=active.state.phase;if(!a||phase==='done')return false;const source=phase==='accept'?'away':'own';return side===source&&(phase==='offer'?a[side]:(a.equivalentChoices||a[side]))?.includes(i);}
 // A11r2 — apply the completed advice to the existing card nodes. Do not rebuild
 // the board (or restart its layout fitter) merely to add a visual recommendation.
@@ -1262,7 +1265,7 @@ function liveDemoControls(bar){
 }
 function selectLiveCard(i){
  const s=active.state;
- const selection=s.phase==='offer'?(s.ours.includes(i)?s.ours.filter(n=>n!==i):[...s.ours.slice(0,1),i]):
+ const selection=s.phase==='offer'?nextOfferedCards(s.ours,i):
   (i===(s.phase==='def'?s.d:s.y)?[]:[i]);
  sendLiveAction('select',selection,selection.includes(i)&&s.phase!=='accept'?i:null);
 }
