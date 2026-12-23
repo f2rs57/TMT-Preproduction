@@ -158,10 +158,15 @@ function animateCardPlacement(source,target){
  const x=(source.left+source.width/2-end.left-end.width/2)*target.offsetWidth/end.width;
  const y=(source.top+source.height/2-end.top-end.height/2)*target.offsetHeight/end.height;
  const startScaleX=source.width/end.width,startScaleY=source.height/end.height;
+ const lift=10*target.offsetHeight/end.height;
+ const baseShadow=getComputedStyle(target).boxShadow;
+ const shadow=baseShadow==='none'?'0 8px 14px #20160f66':baseShadow+', 0 8px 14px #20160f66';
  target.animate([
-  {transform:`translate(${x}px,${y}px) scale(${startScaleX},${startScaleY})`,zIndex:12},
-  {transform:'translate(0,0) scale(1)',zIndex:12}
- ],{duration:280,easing:'cubic-bezier(.2,.8,.25,1)'});
+  {offset:0,transform:`translate(${x}px,${y}px) scale(${startScaleX},${startScaleY})`,boxShadow:baseShadow,zIndex:12,easing:'ease-out'},
+  {offset:.22,transform:`translate(${x}px,${y-lift}px) scale(${startScaleX*1.06},${startScaleY*1.06})`,boxShadow:shadow,zIndex:12,easing:'cubic-bezier(.25,.65,.3,1)'},
+  {offset:.82,transform:`translateY(${-lift*.65}px) scale(1.05)`,boxShadow:shadow,zIndex:12,easing:'ease-in'},
+  {offset:1,transform:'translateY(0) scale(1)',boxShadow:baseShadow,zIndex:12}
+ ],{duration:380});
 }
 function livePlacementTargets(snapshot,previous){
  if(!previous||snapshot.step!==previous.step||snapshot.phase!==previous.phase||!['def','offer'].includes(snapshot.phase)||!isOpen()||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return [];
