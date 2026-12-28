@@ -2160,6 +2160,18 @@ function parseNrTournament(result){
  }
  return {players,warnings,size:result.teams[0]?.players.length??0};
 }
+$('nrWavrinDiagnostic')?.addEventListener('click',async event=>{
+ const button=event.currentTarget,status=$('nrWavrinDiagnosticResult');
+ if(!data?.admin||button.disabled)return;
+ button.disabled=true;
+ status.hidden=false;
+ status.textContent='Interrogation de New Recruit…';
+ try{
+  const result=await nrImportRequest({action:'round-diagnostic',id:'6ad10eee174b15aecab2b10f'});
+  status.textContent='Champs de rondes : '+(result.roundFields.join(', ')||'aucun')+' · Champs de description renseignés : '+(result.descriptionFields.join(', ')||'aucun')+'.';
+ }catch(error){status.textContent=error.message;}
+ finally{button.disabled=false;}
+});
 $('nrImportForm').onsubmit=event=>{event.preventDefault();void searchNrTournaments(1);};
 $('nrImportPrevious').onclick=()=>searchNrTournaments(nrImportPage-1);
 $('nrImportNext').onclick=()=>searchNrTournaments(nrImportPage+1);
