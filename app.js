@@ -1258,7 +1258,27 @@ function renderTournamentList(){const list=$('tournamentList'),access=$('adminPa
  const refresh=el('button',TMTI18n.t('Actualiser depuis New Recruit'));
  refresh.type='button';
  refresh.onclick=()=>beginNrRefresh(t);
- row.append(refresh,access);
+ const form=el('form',null,'tournament-round-edit');
+ const field=el('input');field.type='number';field.min='1';field.max='100';field.required=true;field.value=String(t.round_count);
+ const label=el('label',TMTI18n.t('Nombre de rondes'));label.append(field);
+ const save=el('button',TMTI18n.t('Enregistrer'));save.type='submit';save.disabled=true;
+ const status=el('p');status.setAttribute('role','status');
+ field.oninput=()=>{save.disabled=!field.validity.valid||Number(field.value)===t.round_count;};
+ form.onsubmit=event=>{
+  event.preventDefault();
+  if(save.disabled||!online||!data?.admin)return;
+  void action(async()=>{
+   field.disabled=true;save.disabled=true;status.textContent='';
+   try{
+    await rpc('t9a_set_round_count',{p_tournament:t.id,p_expected:t.round_count,p_count:Number(field.value)});
+    await reload();
+    notify(TMTI18n.t('Nombre de rondes mis à jour.'));
+   }catch(error){status.textContent=error.message;}
+   finally{field.disabled=false;field.oninput();}
+  });
+ };
+ form.append(label,save,status);
+ row.append(form,refresh,access);
 }list.append(row);}if(!real.length)list.append(el('p',TMTI18n.t("Aucun tournoi enregistré."),'muted'));}
 // Après une réactivation par lien, retrouver le tournoi et la rencontre existants.
 async function resumeAccess(teamId,playerId){try{if(!teamId&&playerId){const rows=await api(query('t9a_players',{id:eq(playerId),select:'team_id'}));teamId=rows[0]?.team_id;}if(!teamId)return;const ts=await api(query('t9a_teams',{id:eq(teamId),select:'id,tournament_id'}));const t=ts[0]?.tournament_id;if(!t)return;const saved=read(recentContextKey(),{})[t];if(saved?.team===teamId){context={...saved};}else{const ms=await api(query('t9a_matchups',{own_team_id:eq(teamId),tournament_id:eq(t),select:'round_number,opponent_team_id',order:'round_number.desc'}));const latest=ms[0];context={t,team:teamId,r:String(latest?.round_number||1),away:latest?.opponent_team_id||''};}saveContext();rememberTournament();}catch(e){console.warn('Reprise du contexte :',e.message);}}
