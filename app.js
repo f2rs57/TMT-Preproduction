@@ -2079,6 +2079,7 @@ function nrImportControls(){
  const enabled=!!data?.admin&&online&&!nrImportBusy&&!importing;
  const roundsInput=$('nrImportRounds');
  roundsInput.closest('label').hidden=!!nrRefreshTarget;
+ $('nrRoundSource').hidden=!!nrRefreshTarget;
  $('nrImportConfirm').textContent=TMTI18n.t(nrRefreshTarget?'Vérifier les listes New Recruit':'Importer depuis New Recruit');
  $('nrRefreshContext').hidden=!nrRefreshTarget;
  $('nrRefreshTitle').textContent=nrRefreshTarget?nrRefreshTarget.name:'';
@@ -2087,6 +2088,33 @@ function nrImportControls(){
  $('nrImportNext').disabled=!enabled||!nrImportMore;
  const rounds=Number($('nrImportRounds').value);
  $('nrImportConfirm').disabled=!enabled||!nrSelected||(!nrRefreshTarget&&(!Number.isInteger(rounds)||rounds<1||rounds>100));
+}
+let nrRoundRequest=0;
+async function nrLoadRoundCount(event){
+ const request=++nrRoundRequest;
+ const field=$('nrImportRounds'),status=$('nrRoundSource');
+ field.value='';
+ field.readOnly=true;
+ status.textContent='Recherche du nombre de rondes…';
+ nrImportControls();
+ try{
+  const result=await nrImportRequest({action:'detail',id:event.id});
+  if(nrSelected!==event||request!==nrRoundRequest)return;
+  if(Number.isInteger(result.roundCount)&&result.roundCount>=1&&result.roundCount<=100){
+   field.value=String(result.roundCount);
+   status.textContent=result.roundSource==='settings'?'Nombre de rondes fourni par New Recruit.':'Nombre de rondes détecté dans le texte New Recruit.';
+  }else{
+   field.readOnly=false;
+   status.textContent='Nombre de rondes indisponible ou ambigu. Renseigne le champ.';
+  }
+ }catch(error){
+  if(nrSelected===event&&request===nrRoundRequest){
+   field.readOnly=false;
+   status.textContent=error.message+' Renseigne le nombre de rondes si tu le connais.';
+  }
+ }finally{
+  if(nrSelected===event&&request===nrRoundRequest)nrImportControls();
+ }
 }
 function nrClearSelection(){
  nrSelected=null;$('nrImportSelection').hidden=true;$('nrImportSelectedName').textContent='';
@@ -2106,7 +2134,7 @@ function renderNrResults(events){
   const fullDate=new Intl.DateTimeFormat(locale,{dateStyle:'full',timeZone:'UTC'}).format(date);
   body.append(el('strong',event.name),el('small',fullDate));
   radio.addEventListener('change',()=>{
-   nrSelected=event;$('nrImportSelectedName').textContent=event.name;$('nrImportSelection').hidden=false;nrImportControls();
+   nrSelected=event;$('nrImportSelectedName').textContent=event.name;$('nrImportSelection').hidden=false;nrImportControls();if(!nrRefreshTarget)void nrLoadRoundCount(event);
   });
   row.append(radio,body);group.append(row);
  }
@@ -2160,18 +2188,6 @@ function parseNrTournament(result){
  }
  return {players,warnings,size:result.teams[0]?.players.length??0};
 }
-$('nrWavrinDiagnostic')?.addEventListener('click',async event=>{
- const button=event.currentTarget,status=$('nrWavrinDiagnosticResult');
- if(!data?.admin||button.disabled)return;
- button.disabled=true;
- status.hidden=false;
- status.textContent='Interrogation de New Recruit…';
- try{
-  const result=await nrImportRequest({action:'round-diagnostic',id:'6ad10eee174b15aecab2b10f'});
-  status.textContent='Champs de rondes : '+(result.roundFields.join(', ')||'aucun')+' · Champs de description renseignés : '+(result.descriptionFields.join(', ')||'aucun')+'.';
- }catch(error){status.textContent=error.message;}
- finally{button.disabled=false;}
-});
 $('nrImportForm').onsubmit=event=>{event.preventDefault();void searchNrTournaments(1);};
 $('nrImportPrevious').onclick=()=>searchNrTournaments(nrImportPage-1);
 $('nrImportNext').onclick=()=>searchNrTournaments(nrImportPage+1);
