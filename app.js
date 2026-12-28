@@ -1,4 +1,5 @@
 'use strict';
+let nrRefreshTarget=null;
 const BASE=TMTPreprod.base;
 const KEY=TMTPreprod.key;
 const $=id=>document.getElementById(id), uid=()=>crypto.randomUUID();
@@ -2013,7 +2014,6 @@ function nrPeriod(){
 function nrLocalDay(){
  const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }
-let nrRefreshTarget=null;
 document.addEventListener('click',event=>{
  if(event.target instanceof Element&&event.target.closest('#importTournamentPanel > summary')){
   nrRefreshTarget=null;
